@@ -115,6 +115,22 @@ class TestBuildLLMOpenRouter:
         assert routing == {"data_collection": "deny", "require_parameters": True}
 
     @patch("fackel.agents.config.init_chat_model")
+    def test_parallel_tool_calls_param_is_disabled(self, mock_init, openrouter_key):
+        """Keeps LangChain from sending a parameter that ``require_parameters`` would reject."""
+        build_llm("judge", model_name="openrouter:openai/gpt-oss-120b")
+        assert mock_init.call_args.kwargs["disabled_params"] == {"parallel_tool_calls": None}
+
+    def test_structured_output_binding_omits_parallel_tool_calls(self, openrouter_key):
+        from pydantic import BaseModel
+
+        class Verdict(BaseModel):
+            ok: bool
+
+        llm = build_llm("judge", model_name="openrouter:openai/gpt-oss-120b")
+        bound = structured_output(llm, Verdict)
+        assert "parallel_tool_calls" not in bound.first.kwargs
+
+    @patch("fackel.agents.config.init_chat_model")
     def test_routing_is_configurable(self, mock_init, openrouter_key, monkeypatch):
         monkeypatch.setenv("FACKEL_OPENROUTER_DATA_COLLECTION", "allow")
         monkeypatch.setenv("FACKEL_OPENROUTER_REQUIRE_PARAMETERS", "false")
@@ -326,7 +342,21 @@ class TestCustomProviders:
 class TestCapabilities:
     @pytest.mark.parametrize(
         "model",
-        ["gpt-5", "gpt-5-mini", "openai/gpt-5-mini", "o3", "openai/o4-mini", "o1-preview"],
+        [
+            "gpt-5",
+            "gpt-5-mini",
+            "openai/gpt-5-mini",
+            "gpt-6-luna",
+            "openai/gpt-6.1-terra",
+            "o3",
+            "openai/o4-mini",
+            "o1-preview",
+            "anthropic/claude-haiku-5.5",
+            "anthropic/claude-sonnet-5",
+            "anthropic/claude-opus-4.7",
+            "anthropic/claude-opus-5.5",
+            "anthropic/claude-fable-5.2",
+        ],
     )
     def test_reasoning_models_reject_custom_temperature(self, model):
         assert supports_temperature(model) is False
@@ -338,13 +368,25 @@ class TestCapabilities:
             "gpt-4.1",
             "gpt-5-chat-latest",
             "anthropic/claude-sonnet-4.5",
+            "anthropic/claude-sonnet-4.6",
+            "anthropic/claude-haiku-4.5",
+            "anthropic/claude-opus-4.6",
             "google/gemini-2.5-pro",
+            "deepseek/deepseek-v4.1-flash",
+            "openai/gpt-oss-120b",
             "llama3.1",
             "omni-moderation",
         ],
     )
     def test_other_models_accept_temperature(self, model):
         assert supports_temperature(model) is True
+
+    def test_env_extends_the_fixed_temperature_list(self, monkeypatch):
+        assert supports_temperature("acme/future-model-1") is True
+        monkeypatch.setenv("FACKEL_FIXED_TEMPERATURE_MODELS", " future-model , other ")
+        settings_mod._reset_settings()
+        assert supports_temperature("acme/future-model-1") is False
+        assert supports_temperature("acme/stable-model") is True
 
     @patch("fackel.agents.config.init_chat_model")
     def test_build_llm_drops_temperature_for_reasoning_models(self, mock_init, openrouter_key):

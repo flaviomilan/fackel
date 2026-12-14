@@ -113,6 +113,17 @@ export FACKEL_LLM_PROVIDER=openrouter
 export FACKEL_DEFAULT_MODEL=anthropic/claude-sonnet-4.5
 ```
 
+**Cost-optimised preset** (USD per 1M tokens in/out, checked 2026-12-13 against the OpenRouter
+catalog; prices move, so verify before relying on them). Every model below was smoke-tested for
+tool calling, and the judge for forced-tool structured output, under `data_collection: deny`:
+
+| Agent(s) | Model | Price | Why |
+|----------|-------|-------|-----|
+| `osint`, `port_scan`, `vuln_scan`, `query` | `deepseek/deepseek-v4.1-flash` | 0.05 / 0.20 | Many tool-calling turns with large repeated context: cheapest reliable tool caller |
+| `triage` | `openai/gpt-6-luna` | 0.10 / 0.50 | One call over all findings; severity judgement matters more than raw price |
+| `judge` | `openai/gpt-6-luna` | 0.10 / 0.50 | Small structured call per phase; different family from the collectors it grades. `gpt-oss-120b` is cheaper but ignored the forced tool call (0/3) |
+| `report`, `review` | `deepseek/deepseek-v4-pro-0813` | 0.55 / 2.00 | Output-heavy prose; the one place to spend more |
+
 Use a model that supports **tool calling** — every ReAct agent depends on it. Variant suffixes
 such as `:free` or `:nitro` are part of the slug and are preserved.
 
@@ -260,6 +271,7 @@ overridden via a `FACKEL_*` environment variable.
 | `OPENROUTER_API_KEY` | *(none)* | OpenRouter API key. Required when any agent uses the `"openrouter"` provider. |
 | `FACKEL_PROVIDER_<NAME>_BASE_URL` | *(none)* | Defines a custom OpenAI-compatible provider `<name>` (lower-cased prefix). |
 | `FACKEL_PROVIDER_<NAME>_API_KEY` | *(none)* | Optional key for the custom provider `<name>`. |
+| `FACKEL_FIXED_TEMPERATURE_MODELS` | *(empty)* | Comma-separated model-slug fragments that reject a custom `temperature`, on top of the built-in list (GPT-5+, o-series, Claude Opus 4.7+/Sonnet 5+/Haiku 5+). `build_llm` omits the parameter for them. |
 | `FACKEL_LLM_REQUEST_TIMEOUT` | `120` | Per-request timeout for LLM calls (seconds). |
 | `FACKEL_LLM_MAX_RETRIES` | `1` | Number of retries on transient LLM errors. |
 | `FACKEL_LLM_RETRY_DELAY` | `5.0` | Initial delay between LLM retries (seconds). |

@@ -114,6 +114,10 @@ def _openrouter_kwargs(s: Settings, _model: str, timeout: int) -> dict[str, Any]
         "request_timeout": timeout,
         "default_headers": headers,
         "extra_body": {"provider": _openrouter_routing(s)},
+        # LangChain adds ``parallel_tool_calls=False`` to structured-output
+        # requests; with ``require_parameters`` routing that filters out every
+        # upstream provider that does not declare the parameter (e.g. gpt-oss).
+        "disabled_params": {"parallel_tool_calls": None},
     }
 
 
@@ -290,18 +294,32 @@ def uses_openrouter(model: Any) -> bool:
 # Model capabilities
 # ---------------------------------------------------------------------------
 
-_FIXED_TEMPERATURE_MODEL = re.compile(r"^(gpt-5(?!-chat)|o\d)")
+_FIXED_TEMPERATURE_MODEL = re.compile(
+    r"^(?:"
+    r"gpt-(?:[5-9]|\d{2,})(?!-chat)"  # GPT-5 and later (not the *-chat variants)
+    r"|o\d"  # o1, o3, o4-mini, ...
+    r"|claude-(?:opus-(?:4\.(?:[7-9]|\d{2,})|[5-9])|sonnet-[5-9]|haiku-[5-9]|fable|mythos)"
+    r")"
+)
 
 
 def supports_temperature(model_name: str) -> bool:
-    """Return ``False`` for reasoning models that reject a custom ``temperature``.
+    """Return ``False`` for models that reject a custom ``temperature``.
 
-    OpenAI's GPT-5 and o-series only accept the default temperature and answer
-    anything else with HTTP 400.  The check looks at the last path segment so
-    gateway slugs such as ``openai/gpt-5-mini`` (OpenRouter) match too.
+    OpenAI's GPT-5+ / o-series and recent Anthropic models (Opus 4.7+, Sonnet 5+,
+    Haiku 5+) only accept the default temperature; anything else is an HTTP 400
+    (or, on OpenRouter with ``require_parameters``, "no endpoints found").  The
+    check looks at the last path segment so gateway slugs such as
+    ``openai/gpt-5-mini`` match too.
+
+    Model catalogues move faster than this list: extra slug fragments can be
+    added with ``FACKEL_FIXED_TEMPERATURE_MODELS`` (comma-separated).
     """
     slug = model_name.rsplit("/", 1)[-1].lower()
-    return _FIXED_TEMPERATURE_MODEL.match(slug) is None
+    if _FIXED_TEMPERATURE_MODEL.match(slug):
+        return False
+    extra = [p.strip().lower() for p in get_settings().fixed_temperature_models.split(",")]
+    return not any(fragment and fragment in slug for fragment in extra)
 
 
 def structured_output(llm: Any, schema: Any) -> Any:

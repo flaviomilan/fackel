@@ -148,6 +148,11 @@ class Settings:
     """``FACKEL_OPENROUTER_PROVIDER_ORDER`` — optional comma-separated upstream
     provider preference (e.g. ``"anthropic,openai"``). Empty (default) lets OpenRouter route."""
 
+    fixed_temperature_models: str
+    """``FACKEL_FIXED_TEMPERATURE_MODELS`` — comma-separated model-slug fragments
+    that reject a custom ``temperature`` (default empty), on top of the built-in
+    list (GPT-5+, o-series, recent Claude). ``build_llm`` omits the parameter for them."""
+
     llm_request_timeout: int
     """``FACKEL_LLM_REQUEST_TIMEOUT`` — per-request LLM timeout in seconds (default 120)."""
 
@@ -240,6 +245,7 @@ def _load_settings() -> Settings:
         openrouter_data_collection=_env_str("FACKEL_OPENROUTER_DATA_COLLECTION", "deny").lower(),
         openrouter_require_parameters=_env_bool("FACKEL_OPENROUTER_REQUIRE_PARAMETERS", True),
         openrouter_provider_order=_env_str("FACKEL_OPENROUTER_PROVIDER_ORDER", ""),
+        fixed_temperature_models=_env_str("FACKEL_FIXED_TEMPERATURE_MODELS", ""),
         llm_request_timeout=_env_int("FACKEL_LLM_REQUEST_TIMEOUT", 120),
         llm_max_retries=_env_int("FACKEL_LLM_MAX_RETRIES", 1),
         llm_retry_delay=_env_float("FACKEL_LLM_RETRY_DELAY", 5.0),
