@@ -28,16 +28,29 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+_INLINE_COMMENT = re.compile(r"\s+#.*$")
+
+
+def getenv_clean(key: str, default: str = "") -> str:
+    """``os.getenv`` that drops a trailing `` # comment`` from the value.
+
+    ``python-dotenv`` strips inline comments, but ``docker --env-file`` and
+    Kubernetes Secrets built from a ``.env`` do not — the comment then becomes part
+    of the value (e.g. a model ID such as ``deepseek/x # 0.05 / 0.20``).
+    """
+    return _INLINE_COMMENT.sub("", os.getenv(key, default)).strip()
+
 
 def _env_int(key: str, default: int) -> int:
     """Read *key* from the environment as ``int``, falling back to *default*."""
-    raw = os.getenv(key, "").strip()
+    raw = getenv_clean(key)
     if raw:
         try:
             return int(raw)
@@ -53,7 +66,7 @@ def _env_int(key: str, default: int) -> int:
 
 def _env_float(key: str, default: float) -> float:
     """Read *key* from the environment as ``float``, falling back to *default*."""
-    raw = os.getenv(key, "").strip()
+    raw = getenv_clean(key)
     if raw:
         try:
             return float(raw)
@@ -69,15 +82,15 @@ def _env_float(key: str, default: float) -> float:
 
 def _env_str(key: str, default: str) -> str:
     """Read *key* from the environment as ``str``, falling back to *default*."""
-    return os.getenv(key, default).strip() or default
+    return getenv_clean(key, default) or default
 
 
 def _env_bool(key: str, default: bool) -> bool:
     """Read *key* from the environment as a boolean, falling back to *default*."""
-    raw = os.getenv(key)
-    if raw is None or not raw.strip():
+    raw = getenv_clean(key)
+    if not raw:
         return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
+    return raw.lower() in {"1", "true", "yes", "on"}
 
 
 @dataclass(frozen=True, slots=True)

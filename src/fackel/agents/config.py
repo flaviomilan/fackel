@@ -20,7 +20,6 @@ Middleware stack (applied to every ReAct agent):
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
@@ -52,7 +51,7 @@ from fackel.llm.providers import (
 )
 from fackel.prompts import compose_prompt
 from fackel.provider_keys import filter_tools
-from fackel.settings import get_settings
+from fackel.settings import get_settings, getenv_clean
 from fackel.tooling import available_binaries
 from fackel.tooling.output_sanitizer import sanitize_tool_output
 
@@ -113,7 +112,7 @@ def get_model(agent_name: str) -> str:
     environment, falling back to :data:`_DEFAULT_MODEL`.
     """
     env_var = f"FACKEL_MODEL_{agent_name.upper()}"
-    return os.getenv(env_var, get_settings().default_model)
+    return getenv_clean(env_var) or get_settings().default_model
 
 
 _KNOWN_PROVIDERS: frozenset[str] = frozenset(
