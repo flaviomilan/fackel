@@ -11,6 +11,7 @@ from __future__ import annotations
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from fackel.agents.config import build_llm
+from fackel.llm.content import content_to_text
 from fackel.persistence.graph_export import build_query_context
 from fackel.persistence.store import InformationStore
 
@@ -39,12 +40,11 @@ def answer_query(
     only network call is the LLM invocation.
     """
     context = build_query_context(store)
-    llm = build_llm("query", model_name=model_name, temperature=1)
+    llm = build_llm("query", model_name=model_name, temperature=0)
     response = llm.invoke(
         [
             SystemMessage(content=_SYSTEM_PROMPT),
             HumanMessage(content=f"{context}\n\nQUESTION: {question}"),
         ]
     )
-    content = response.content
-    return content if isinstance(content, str) else str(content)
+    return content_to_text(response.content)

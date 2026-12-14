@@ -66,7 +66,7 @@ Target → OSINT → Approval Gate → Port Scan → Vuln Scan → Triage → Re
 |-------------|-------|
 | Python 3.12+ | Required |
 | [`uv`](https://docs.astral.sh/uv/) or `pip` | Package manager |
-| OpenAI API key | Or any compatible provider (Azure, Anthropic via LangChain) |
+| LLM API key | OpenAI by default; OpenRouter, Ollama (no key) or any OpenAI-compatible provider also work |
 | Go ≥ 1.21 | For most scanning binaries (optional — only needed for active scanning) |
 | Ruby (gem) | For `wpscan`, `whatweb` (optional) |
 | `naabu`, `nmap` | For port scanning (active scan) |
@@ -107,7 +107,7 @@ pip install -e .
 
 ```bash
 cp .env.example .env
-# Edit .env — OPENAI_API_KEY is the only required key
+# Edit .env — one LLM key is required (OPENAI_API_KEY by default)
 ```
 
 ### Run
@@ -336,7 +336,7 @@ export FACKEL_MODEL_REPORT=gpt-4o
 
 ### LLM provider
 
-Fackel uses LangChain's `init_chat_model` and supports **OpenAI** (default) and **Ollama** (local-first).
+Fackel uses LangChain's `init_chat_model` and supports **OpenAI** (default), **OpenRouter** (many models, one key), **Ollama** (local-first), and any OpenAI-compatible endpoint.
 
 #### OpenAI
 
@@ -352,6 +352,23 @@ export FACKEL_MODEL_REPORT=gpt-4o
 > The default model is `gpt-5-mini`, which your OpenAI account must have access to. If a
 > scan fails immediately with a model/authorization error, set `FACKEL_DEFAULT_MODEL` to a
 > model you can use (e.g. `gpt-4o-mini`).
+
+#### OpenRouter
+
+Use models from Anthropic, Google, DeepSeek, Meta and more with a single
+[OpenRouter](https://openrouter.ai) key, per agent, via the `openrouter:` prefix:
+
+```bash
+export OPENROUTER_API_KEY=sk-or-...
+export FACKEL_MODEL_TRIAGE=openrouter:anthropic/claude-sonnet-4.5
+export FACKEL_MODEL_REPORT=openrouter:google/gemini-2.5-pro
+```
+
+Pick models with tool-calling support. Requests are routed with `data_collection: deny` by
+default (no upstream provider that stores or trains on prompts). Check what each agent
+resolves to with `fackel scan <target> --check-providers`. Tuning, custom OpenAI-compatible
+endpoints (vLLM, LiteLLM, Groq, ...) and the full list of variables are in
+[docs/configuration.md](docs/configuration.md#llm-providers).
 
 #### Ollama
 
@@ -396,7 +413,8 @@ export FACKEL_MODEL_VULN_SCAN=openai:gpt-4o       # Capable OpenAI model
 
 | Variable | Required | Used by |
 |----------|----------|---------|
-| `OPENAI_API_KEY` | **Yes** | All agents (LLM) |
+| `OPENAI_API_KEY` | **Yes**\* | Agents on the `openai` provider (default) |
+| `OPENROUTER_API_KEY` | No\* | Agents on the `openrouter` provider |
 | `SHODAN_API_KEY` | No | `shodan_lookup` |
 | `VIRUSTOTAL_API_KEY` | No | `virustotal_subdomain_enum` |
 | `CENSYS_API_ID` / `CENSYS_API_SECRET` | No | `censys_lookup` |

@@ -18,6 +18,7 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field, field_validator
 
 from fackel.agents.config import build_llm
+from fackel.llm import structured_output
 from fackel.prompts import compose_prompt
 
 logger = logging.getLogger(__name__)
@@ -139,10 +140,10 @@ def evaluate_phase(
         llm = build_llm(
             "judge",
             model_name=model_name,
-            temperature=1,
+            temperature=0,
             request_timeout=30,
         )
-        structured_llm = llm.with_structured_output(PhaseEvaluation)
+        structured_llm = structured_output(llm, PhaseEvaluation)
 
         records_summary = _summarize_records_for_phase(phase)
         context_parts = [

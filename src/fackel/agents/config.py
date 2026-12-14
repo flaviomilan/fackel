@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any, cast
 
 from langchain.agents import create_agent
@@ -43,6 +44,12 @@ from langchain_core.messages import ToolMessage
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph.state import CompiledStateGraph
 
+from fackel.llm.providers import (
+    custom_provider_names,
+    get_provider,
+    supports_temperature,
+    uses_openrouter,
+)
 from fackel.prompts import compose_prompt
 from fackel.provider_keys import filter_tools
 from fackel.settings import get_settings
@@ -87,9 +94,16 @@ def _supports_parallel_tool_calls(model: Any) -> bool:
 
     Uses class name string check to avoid hard-coupling to imports and to handle
     subclasses (e.g. AzureChatOpenAI) without explicit isinstance checks.
+
+    OpenRouter is excluded: its models are ``ChatOpenAI`` instances too, but
+    with ``require_parameters`` routing an explicit ``parallel_tool_calls``
+    would filter out upstream providers that do not declare it.  The upstream
+    default already allows parallel calls, so omitting the flag loses nothing.
     """
     cls_name = type(model).__name__
-    return cls_name in {"ChatOpenAI", "AzureChatOpenAI"}
+    if cls_name not in {"ChatOpenAI", "AzureChatOpenAI"}:
+        return False
+    return not uses_openrouter(model)
 
 
 def get_model(agent_name: str) -> str:
@@ -126,37 +140,19 @@ _KNOWN_PROVIDERS: frozenset[str] = frozenset(
 )
 
 
-_COPILOT_SMALL_CONTEXT_MODELS: frozenset[str] = frozenset(
-    {
-        "openai/gpt-5",
-        "openai/o1",
-        "openai/o1-mini",
-        "openai/o1-preview",
-    }
-)
-"""GitHub Models endpoint variants known to enforce a tight (~4K)
-per-request input cap that even Fackel's compact prompts cannot fit into.
-Listed here so :func:`build_llm` can fail fast with a clear remediation
-message instead of bubbling an opaque HTTP 413."""
-
-
-_COPILOT_FREE_TIER_REQUEST_BUDGET_TOKENS = 8000
-"""GitHub Models free tier caps every model at this many tokens per request.
-Fackel's full-profile prompts measure ~13K tokens; the compact profile fits
-within this budget."""
-
-
 def _split_provider_model(model: str, default_provider: str) -> tuple[str, str]:
     """Return ``(provider, model_name)``.
 
     Accepts ``"openai:gpt-4o-mini"`` or plain ``"gpt-4o-mini"``.
     Ollama tag syntax (``"qwen2.5:7b"``) is **not** treated as a provider
-    prefix — the colon is only split when the left side is a known provider.
+    prefix — the colon is only split when the left side is a known provider
+    (built-in or user-defined via ``FACKEL_PROVIDER_<NAME>_BASE_URL``).
     """
     if ":" in model:
         candidate, _, rest = model.partition(":")
-        if candidate.strip().lower() in _KNOWN_PROVIDERS:
-            return candidate.strip().lower(), rest.strip()
+        candidate = candidate.strip().lower()
+        if candidate in _KNOWN_PROVIDERS or candidate in custom_provider_names():
+            return candidate, rest.strip()
     return default_provider, model
 
 
@@ -187,7 +183,9 @@ def build_llm(
         Explicit model override (may include a ``provider:`` prefix); bypasses
         env-var lookup.
     temperature:
-        Sampling temperature.  ``None`` leaves the provider default.
+        Sampling temperature.  ``None`` leaves the provider default.  Models
+        that reject a custom value (OpenAI GPT-5 / o-series, also via
+        gateways) silently use their default instead.
     request_timeout:
         Per-request timeout in seconds (default :attr:`~fackel.settings.Settings.llm_request_timeout`).
     """
@@ -196,46 +194,74 @@ def build_llm(
     provider, name = _split_provider_model(raw, s.llm_provider)
     timeout = request_timeout or s.llm_request_timeout
 
-    kwargs: dict[str, Any] = {}
-    if temperature is not None:
-        kwargs["temperature"] = temperature
-    if provider == "ollama":
-        kwargs["base_url"] = s.ollama_base_url
-        kwargs["client_kwargs"] = {"timeout": timeout}
-    elif provider == "copilot":
-        github_token = os.getenv("GITHUB_TOKEN", "").strip()
-        if not github_token:
-            raise ValueError(
-                "GITHUB_TOKEN environment variable is required when using the "
-                "'copilot' provider. Set it to a GitHub Personal Access Token."
-            )
-        if name in _COPILOT_SMALL_CONTEXT_MODELS:
-            raise ValueError(
-                f"Model '{name}' on the GitHub Models ('copilot') endpoint "
-                "enforces a ~4K-token request cap that Fackel's agent prompts "
-                "cannot fit into, even on the compact prompt profile. Switch "
-                "FACKEL_DEFAULT_MODEL (or the relevant FACKEL_MODEL_<AGENT>) "
-                "to a larger model — e.g. 'openai/gpt-4.1' or 'openai/gpt-4o' "
-                "— and ensure FACKEL_PROMPT_PROFILE=compact."
-            )
-        if s.prompt_profile != "compact":
-            raise ValueError(
-                "The GitHub Models ('copilot') endpoint enforces an "
-                f"{_COPILOT_FREE_TIER_REQUEST_BUDGET_TOKENS}-token request cap "
-                "on its free tier (every model). Fackel's full-profile prompts "
-                "measure ~13K tokens and will return HTTP 413. Set "
-                "FACKEL_PROMPT_PROFILE=compact, or switch FACKEL_LLM_PROVIDER "
-                "to a provider without that cap (e.g. 'openai' with "
-                "OPENAI_API_KEY)."
-            )
-        kwargs["base_url"] = s.copilot_api_base
-        kwargs["api_key"] = github_token
-        kwargs["request_timeout"] = timeout
-        provider = "openai"
-    else:
-        kwargs["request_timeout"] = timeout
+    spec = get_provider(provider)
+    spec.check_ready(s, name)
 
-    return cast(BaseChatModel, init_chat_model(name, model_provider=provider, **kwargs))
+    kwargs: dict[str, Any] = {}
+    if temperature is not None and supports_temperature(name):
+        kwargs["temperature"] = temperature
+    kwargs.update(spec.build_kwargs(s, name, timeout))
+
+    return cast(
+        BaseChatModel,
+        init_chat_model(name, model_provider=spec.langchain_provider, **kwargs),
+    )
+
+
+LLM_AGENTS: tuple[str, ...] = (
+    "osint",
+    "port_scan",
+    "vuln_scan",
+    "triage",
+    "report",
+    "judge",
+    "review",
+    "query",
+)
+"""Logical agent names that resolve a model through :func:`get_model`."""
+
+
+@dataclass(frozen=True, slots=True)
+class LlmAgentSetup:
+    """Resolved LLM configuration of one agent, for preflight and display."""
+
+    agent: str
+    provider: str
+    model: str
+    api_key_env: str | None
+    key_configured: bool
+    error: str | None
+    """Actionable message when :func:`build_llm` would refuse this setup."""
+
+
+def describe_llm_setup(agents: Sequence[str] = LLM_AGENTS) -> list[LlmAgentSetup]:
+    """Resolve provider, model and credential status for each agent.
+
+    Mirrors :func:`build_llm` without constructing a client, so a misconfigured
+    provider (missing key, unsupported endpoint) is reported before the scan
+    starts instead of failing mid-run.
+    """
+    s = get_settings()
+    setups: list[LlmAgentSetup] = []
+    for agent in agents:
+        provider, name = _split_provider_model(get_model(agent), s.llm_provider)
+        spec = get_provider(provider)
+        error: str | None = None
+        try:
+            spec.check_ready(s, name)
+        except ValueError as exc:
+            error = str(exc)
+        setups.append(
+            LlmAgentSetup(
+                agent=agent,
+                provider=provider,
+                model=name,
+                api_key_env=spec.api_key_env,
+                key_configured=spec.key_configured(),
+                error=error,
+            )
+        )
+    return setups
 
 
 def default_middleware(

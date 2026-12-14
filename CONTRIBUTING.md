@@ -45,7 +45,7 @@ uv run pre-commit install --install-hooks
 
 # 5. Copy env template
 cp .env.example .env
-# Edit .env — at minimum set OPENAI_API_KEY
+# Edit .env — at minimum set one LLM key (OPENAI_API_KEY by default)
 
 # 6. Run tests
 uv run pytest

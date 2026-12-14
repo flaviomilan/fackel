@@ -7,13 +7,14 @@ professional Markdown report in a single call.
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from fackel.agents.config import build_llm
 from fackel.formatting import serialize_findings
+from fackel.llm.content import content_to_text
 from fackel.prompts import compose_prompt
 
 logger = logging.getLogger(__name__)
@@ -122,7 +123,7 @@ def generate_report(
             ],
             config=config,
         )
-        return cast(str, response.content)
+        return content_to_text(response.content)
     except Exception:
         logger.exception("Report LLM call failed — returning raw findings as fallback")
         return (

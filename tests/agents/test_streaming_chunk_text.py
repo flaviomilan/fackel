@@ -51,9 +51,7 @@ class TestOnMessageChunkEmitsText:
     def test_list_content_chunk_emits_str_token(self) -> None:
         events = self._events()
         streamer = _AgentStreamer(agent=object(), phase="osint")
-        chunk = AIMessageChunk(
-            content=[{"type": "text", "text": "partial answer", "index": 0}]
-        )
+        chunk = AIMessageChunk(content=[{"type": "text", "text": "partial answer", "index": 0}])
         streamer._on_message_chunk((chunk, {}))
         tokens = [d["content"] for p, e, d in events if e == "token"]
         assert tokens == ["partial answer"]
@@ -62,8 +60,6 @@ class TestOnMessageChunkEmitsText:
     def test_reasoning_only_chunk_emits_nothing(self) -> None:
         events = self._events()
         streamer = _AgentStreamer(agent=object(), phase="osint")
-        chunk = AIMessageChunk(
-            content=[{"type": "thinking", "thinking": "...", "index": 0}]
-        )
+        chunk = AIMessageChunk(content=[{"type": "thinking", "thinking": "...", "index": 0}])
         streamer._on_message_chunk((chunk, {}))
         assert [e for p, e, d in events if e == "token"] == []

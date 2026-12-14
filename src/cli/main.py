@@ -81,6 +81,42 @@ def _print_provider_status(
     console.print()
 
 
+def _print_llm_status(setups: list[Any]) -> None:
+    """Print the resolved provider/model per agent as a Rich table."""
+    table = Table(title="LLM Models", show_header=True, border_style="dim")
+    table.add_column("Agent", style="bold")
+    table.add_column("Provider")
+    table.add_column("Model", style="dim")
+    table.add_column("Credential")
+    for setup in setups:
+        if setup.error:
+            status = "[red]✗ invalid[/red]"
+        elif setup.api_key_env is None:
+            status = "[dim]not required[/dim]"
+        elif setup.key_configured:
+            status = f"[green]✓ {setup.api_key_env}[/green]"
+        else:
+            status = f"[yellow]? {setup.api_key_env} not set[/yellow]"
+        table.add_row(setup.agent, setup.provider, setup.model, status)
+    console.print(table)
+    console.print()
+
+
+def _preflight_llm(show_table: bool) -> None:
+    """Fail fast when an agent resolves to an unusable LLM configuration."""
+    from fackel.agents.config import describe_llm_setup
+
+    setups = describe_llm_setup()
+    if show_table:
+        _print_llm_status(setups)
+    errors = sorted({f"{s.agent}: {s.error}" for s in setups if s.error})
+    if errors:
+        console.print("[bold red]✗ LLM configuration error[/bold red]")
+        for line in errors:
+            console.print(f"  [red]• {line}[/red]")
+        raise typer.Exit(code=2)
+
+
 def _make_approval_prompt(
     renderer: EventRenderer,
 ) -> tuple[Any, Any]:
@@ -177,6 +213,7 @@ def scan(
 
     if check_providers:
         _print_provider_status(get_provider_key_status())
+    _preflight_llm(show_table=check_providers)
 
     presenter.print_scan_header(
         console, target, active_scan=active_scan, approve_tools=approve_tools

@@ -44,7 +44,7 @@ uv run fackel --help
 
 # Copy .env template and fill in your API keys
 cp .env.example .env
-# Edit .env with your OPENAI_API_KEY at minimum
+# Edit .env with one LLM key at minimum (OPENAI_API_KEY by default)
 
 # (Optional) Start infrastructure stack
 docker compose up -d
