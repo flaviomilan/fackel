@@ -18,7 +18,6 @@ model selection, API keys, CLI options, and infrastructure setup.
   - [Observability — LangSmith tracing](#observability--langsmith-tracing)
 - [CLI options](#cli-options)
 - [Provider key gating](#provider-key-gating)
-- [Infrastructure — Docker Compose (optional)](#infrastructure--docker-compose-optional)
 - [.env file](#env-file)
 - [Python API configuration](#python-api-configuration)
 - [Docker](#docker)
@@ -558,7 +557,9 @@ result = run("example.com")
 ## Docker
 
 A multi-stage `Dockerfile` is provided for containerised deployment. It
-pre-installs all external tool dependencies (Go, Rust, Python, Ruby binaries).
+pre-installs every external tool (Go, Rust, Python, Ruby) at a **pinned
+version**, takes the Python dependencies from `uv.lock`, bakes in the nuclei
+templates (scans work offline) and runs as the non-root user `fackel`.
 
 ### Building
 
@@ -566,8 +567,22 @@ pre-installs all external tool dependencies (Go, Rust, Python, Ruby binaries).
 # Full image (all tools)
 docker build -t fackel .
 
-# Minimal image (core tools: nmap, subfinder, naabu, nuclei, httpx, katana)
+# Minimal image (core tools: nmap, whois, subfinder, naabu, nuclei, httpx, katana, dnsx)
 docker build --build-arg INSTALL_MODE=minimal -t fackel:minimal .
+```
+
+A cold full build compiles Go and Rust tools and takes ~15 minutes.
+
+### Verifying
+
+`scripts/verify-image.py` executes every tool inside the image (not just
+`which`), checks the ProjectDiscovery `httpx` is the one resolved, the nuclei
+templates, the bundled wordlist and that the process is not root. CI runs it
+for both modes (`.github/workflows/docker.yml`).
+
+```bash
+docker run --rm -v ./scripts:/scripts:ro --entrypoint python fackel \
+  /scripts/verify-image.py --mode full      # or --mode minimal
 ```
 
 ### Running
@@ -576,25 +591,34 @@ docker build --build-arg INSTALL_MODE=minimal -t fackel:minimal .
 # Run a scan (pass API keys via --env-file or -e)
 docker run --rm --env-file .env fackel scan example.com
 
-# With custom report output
+# With custom report output (the mounted directory must be writable by uid 10001)
 docker run --rm --env-file .env -v ./reports:/app/reports fackel scan example.com -o /app/reports/scan.md
 
-# Persist checkpoint database across runs
+# Persist the checkpoint database and the finding store across runs
 docker run --rm --env-file .env -v fackel-data:/data fackel scan example.com
 ```
+
+The container runs as uid `10001` (`fackel`). Without root, nmap falls back to
+a TCP connect scan (`-sT`); to allow SYN scans grant the capability instead of
+running as root: `--cap-add NET_RAW`, or as a last resort `--user 0`.
 
 ### Volumes
 
 | Mount point | Purpose |
 |-------------|---------|
-| `/data` | SQLite checkpoint database (interrupt/resume) |
+| `/data` | SQLite checkpoint database (`checkpoints.db`) and finding store (`store/`) |
 | `/app/reports` | Generated scan reports |
 
 ### Build args
 
 | Arg | Default | Description |
 |-----|---------|-------------|
-| `PYTHON_VERSION` | `3.12` | Python base image version |
-| `GO_VERSION` | `1.23` | Go compiler version for tool build |
-| `RUST_VERSION` | `1.82` | Rust compiler version for feroxbuster |
 | `INSTALL_MODE` | `full` | `full` or `minimal` |
+| `PYTHON_VERSION` | `3.12` | Python base image version |
+| `GO_VERSION` | `1.27` | Go compiler used to build the Go tools |
+| `RUST_VERSION` | `1.100` | Rust compiler used to build feroxbuster |
+| `UV_VERSION` | `0.13.12` | `uv` used to install `uv.lock` |
+| `<TOOL>_VERSION` / `<TOOL>_COMMIT` | pinned | One per tool (e.g. `NUCLEI_VERSION`, `TESTSSL_COMMIT`) |
+
+To bump a tool, change its `ARG`, rebuild and run the verifier. Floating
+references (`@latest`, `@master`) are rejected by `tests/tooling/test_docker_image.py`.

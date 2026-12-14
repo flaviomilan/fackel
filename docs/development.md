@@ -25,7 +25,7 @@ standards, adding tools and agents, testing, linting, and project conventions.
 |-------------|---------|
 | Python | ≥ 3.12 |
 | [uv](https://github.com/astral-sh/uv) | Latest |
-| Docker & Compose | For infrastructure stack |
+| Docker | Optional — build the all-in-one scan image |
 | Go | For `httpx`, `katana`, `nuclei`, `naabu`, `amass`, `subzy` binaries |
 | Ruby (gem) | For `wpscan`, `whatweb` binaries |
 | Nmap | For `nmap_scan` tool |
@@ -46,8 +46,8 @@ uv run fackel --help
 cp .env.example .env
 # Edit .env with one LLM key at minimum (OPENAI_API_KEY by default)
 
-# (Optional) Start infrastructure stack
-docker compose up -d
+# (Optional) Build the all-in-one scan image
+docker build -t fackel .
 ```
 
 ### External binaries

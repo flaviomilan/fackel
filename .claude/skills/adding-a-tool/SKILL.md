@@ -21,7 +21,7 @@ Walk every step; end each as **done** or **N/A + reason**.
 2. **Owning agent list:** add to `TOOLS` in `agents/osint/agent.py`, `agents/vuln_scan/agent.py` or `agents/port_scan/agent.py`.
 3. **Specialist assignment** (OSINT and vuln only): add the tool name to one specialist in `agents/{osint,vuln_scan}/specialists.py`; `tests/agents/test_specialists.py` fails on unassigned tools.
 4. **Gating:**
-   - binary → `TOOL_BINARIES` in `tooling/binaries.py`, plus `scripts/install-tools.sh` and `Dockerfile`;
+   - binary → `TOOL_BINARIES` in `tooling/binaries.py`, plus `scripts/install-tools.sh`, `Dockerfile` (pinned version) and a probe in `scripts/verify-image.py` (`tests/tooling/test_docker_image.py` fails otherwise);
    - API key → `ProviderKeySpec` in `provider_keys.py`, plus `.env.example` and `docs/configuration.md`.
 5. **Prompts:** follow `editing-prompts` (tool table in `skills/osint.md`, group line in `osint_compact.md`, or the vuln/port-scan section that covers it).
 6. **Records (only if the output should enter the knowledge graph):** extraction in `agents/orchestrator/extractors.py` and `agents/orchestrator/translators/`.
