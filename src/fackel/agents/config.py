@@ -368,6 +368,10 @@ class ParallelToolCalls(AgentMiddleware):
     each batch.
 
     No-op for non-OpenAI providers (e.g. Ollama, Anthropic).
+
+    The flag is only set when the request actually carries tools: the OpenAI
+    API rejects ``parallel_tool_calls`` with a 400 error when no ``tools`` are
+    present (e.g. a tool-free reasoning or summarisation turn).
     """
 
     def wrap_model_call(
@@ -375,7 +379,7 @@ class ParallelToolCalls(AgentMiddleware):
         request: ModelRequest[Any],
         handler: Callable[[ModelRequest[Any]], ModelResponse[Any]],
     ) -> ModelResponse[Any]:
-        if _supports_parallel_tool_calls(request.model):
+        if request.tools and _supports_parallel_tool_calls(request.model):
             request.model_settings.setdefault("parallel_tool_calls", True)
         return handler(request)
 
@@ -384,7 +388,7 @@ class ParallelToolCalls(AgentMiddleware):
         request: ModelRequest[Any],
         handler: Callable[[ModelRequest[Any]], ModelResponse[Any]],
     ) -> ModelResponse[Any]:
-        if _supports_parallel_tool_calls(request.model):
+        if request.tools and _supports_parallel_tool_calls(request.model):
             request.model_settings.setdefault("parallel_tool_calls", True)
         return await handler(request)  # type: ignore[misc,no-any-return]
 

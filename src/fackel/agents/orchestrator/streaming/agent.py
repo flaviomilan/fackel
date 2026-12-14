@@ -38,6 +38,28 @@ except ImportError:  # pragma: no cover - openai always installed via langchain-
     _LLM_TRANSIENT_ERRORS = ()
 
 
+def _chunk_text(content: Any) -> str:
+    """Flatten an ``AIMessageChunk.content`` to the text to stream for display.
+
+    Chunk content is a plain ``str`` for OpenAI-style models but a list of
+    content blocks for Anthropic/Bedrock-style ones (e.g.
+    ``[{"type": "text", "text": "…"}]``). Returning the raw list breaks
+    consumers that treat the ``token`` event's content as text; this joins the
+    text of each block and drops non-text blocks (reasoning is streamed via the
+    ``reasoning_trace`` event instead).
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [
+            block if isinstance(block, str) else str(block.get("text", ""))
+            for block in content
+            if isinstance(block, (str, dict))
+        ]
+        return "".join(parts)
+    return ""
+
+
 def agent_summary(messages: list[Any]) -> str:
     """Return the last AI message content, or a fallback."""
     for msg in reversed(messages):
@@ -192,7 +214,9 @@ class _AgentStreamer:
         """Handle token-level streaming for real-time display."""
         chunk, _metadata = event
         if isinstance(chunk, AIMessageChunk) and chunk.content and not chunk.tool_call_chunks:
-            emit(self._phase, "token", {"content": chunk.content})
+            text = _chunk_text(chunk.content)
+            if text:
+                emit(self._phase, "token", {"content": text})
 
     def _on_node_update(self, event: dict[str, Any]) -> None:
         """Handle node-level updates for reliable message collection."""

@@ -39,7 +39,7 @@ def answer_query(
     only network call is the LLM invocation.
     """
     context = build_query_context(store)
-    llm = build_llm("query", model_name=model_name, temperature=0)
+    llm = build_llm("query", model_name=model_name, temperature=1)
     response = llm.invoke(
         [
             SystemMessage(content=_SYSTEM_PROMPT),

@@ -139,7 +139,7 @@ def evaluate_phase(
         llm = build_llm(
             "judge",
             model_name=model_name,
-            temperature=0,
+            temperature=1,
             request_timeout=30,
         )
         structured_llm = llm.with_structured_output(PhaseEvaluation)
