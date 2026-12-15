@@ -10,6 +10,8 @@ model selection, API keys, CLI options, and infrastructure setup.
 - [Environment variables](#environment-variables)
   - [Required](#required)
   - [Model selection](#model-selection)
+    - [LLM providers](#llm-providers)
+    - [OpenRouter: setup and recommended models](#openrouter-setup-and-recommended-models)
   - [Provider API keys](#provider-api-keys)
   - [Tool timeouts](#tool-timeouts)
   - [Operational settings](#operational-settings)
@@ -98,21 +100,45 @@ export OPENAI_API_KEY=sk-...
 export FACKEL_DEFAULT_MODEL=gpt-5-mini
 ```
 
-**OpenRouter** gives one key access to models from Anthropic, Google, DeepSeek, Meta and more
-([model list](https://openrouter.ai/models)). Models are addressed by their OpenRouter slug:
+#### OpenRouter: setup and recommended models
+
+[OpenRouter](https://openrouter.ai) gives one key access to hundreds of models (DeepSeek,
+OpenAI, Anthropic, Google, Meta, ...; [model list](https://openrouter.ai/models)). Models are
+addressed by their OpenRouter slug behind the `openrouter:` prefix. It is the easiest way to run
+Fackel on cheap, non-OpenAI models, and you do **not** need an `OPENAI_API_KEY` when every agent
+uses it.
+
+**1. Create a key** at <https://openrouter.ai/keys> and add credit to the account.
+
+**2. Put the recommended preset in your `.env`** (also available, commented, in `.env.example`):
 
 ```bash
-export OPENROUTER_API_KEY=sk-or-...
-# analysis agents on OpenRouter, collection agents stay on OpenAI
-export FACKEL_MODEL_TRIAGE=openrouter:anthropic/claude-sonnet-4.5
-export FACKEL_MODEL_REPORT=openrouter:google/gemini-2.5-pro
-export FACKEL_MODEL_JUDGE=openrouter:deepseek/deepseek-chat-v3.1
-# or make it the default for every agent
-export FACKEL_LLM_PROVIDER=openrouter
-export FACKEL_DEFAULT_MODEL=anthropic/claude-sonnet-4.5
+OPENROUTER_API_KEY=sk-or-...
+
+FACKEL_LLM_PROVIDER=openrouter
+FACKEL_DEFAULT_MODEL=deepseek/deepseek-v4.1-flash
+
+FACKEL_MODEL_OSINT=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_PORT_SCAN=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_VULN_SCAN=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_QUERY=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_TRIAGE=openrouter:openai/gpt-6-luna
+FACKEL_MODEL_JUDGE=openrouter:openai/gpt-6-luna
+FACKEL_MODEL_REPORT=openrouter:deepseek/deepseek-v4-pro-0813
+FACKEL_MODEL_REVIEW=openrouter:deepseek/deepseek-v4-pro-0813
 ```
 
-**Cost-optimised preset** (USD per 1M tokens in/out, checked 2026-12-13 against the OpenRouter
+**3. Check what each agent resolves to:**
+
+```bash
+fackel scan example.com --check-providers
+```
+
+This prints the provider, model and credential status of every agent, **then the scan
+starts**: press `Ctrl-C` once the table looks right if you only wanted the check. The scan also aborts at start-up (exit code 2) when an agent resolves to a provider whose
+credential is missing, instead of failing halfway through.
+
+**Recommended models** (USD per 1M tokens in/out, checked 2026-12-13 against the OpenRouter
 catalog; prices move, so verify before relying on them). Every model below was smoke-tested for
 tool calling, and the judge for forced-tool structured output, under `data_collection: deny`:
 
@@ -120,16 +146,37 @@ tool calling, and the judge for forced-tool structured output, under `data_colle
 |----------|-------|-------|-----|
 | `osint`, `port_scan`, `vuln_scan`, `query` | `deepseek/deepseek-v4.1-flash` | 0.05 / 0.20 | Many tool-calling turns with large repeated context: cheapest reliable tool caller |
 | `triage` | `openai/gpt-6-luna` | 0.10 / 0.50 | One call over all findings; severity judgement matters more than raw price |
-| `judge` | `openai/gpt-6-luna` | 0.10 / 0.50 | Small structured call per phase; different family from the collectors it grades. `gpt-oss-120b` is cheaper but ignored the forced tool call (0/3) |
+| `judge` | `openai/gpt-6-luna` | 0.10 / 0.50 | Small structured call per phase; a different family from the collectors it grades. `gpt-oss-120b` is cheaper but ignored the forced tool call (0/3) |
 | `report`, `review` | `deepseek/deepseek-v4-pro-0813` | 0.55 / 2.00 | Output-heavy prose; the one place to spend more |
 
-Use a model that supports **tool calling** — every ReAct agent depends on it. Variant suffixes
-such as `:free` or `:nitro` are part of the slug and are preserved.
+**Choosing a different model.** Any model works if it supports **tool calling**, because every
+ReAct agent depends on it (the `judge` additionally needs *forced* tool calls). Only the models
+above were validated by the project; others are unverified. To trade cost for quality, upgrade
+the agents in this order: `report`/`review`, then `triage`, then the collectors. Variant
+suffixes such as `:free` or `:nitro` are part of the slug and are preserved.
 
-Scan data (targets, findings) is sensitive, so Fackel routes OpenRouter requests with
-**`data_collection: deny`** (only upstream providers that do not store or train on prompts) and
-**`require_parameters: true`** (only providers that honour tool definitions). Both are tunable
-(see [OpenRouter tuning](#openrouter-tuning)); some models are unavailable under `deny`.
+**Privacy.** Scan data (targets, findings) is sensitive, so Fackel routes OpenRouter requests
+with **`data_collection: deny`** (only upstream providers that do not store or train on prompts)
+and **`require_parameters: true`** (only providers that honour tool definitions). Both are
+tunable (see [OpenRouter tuning](#openrouter-tuning)); some models are unavailable under `deny`.
+
+**Running in Docker.** Pass the same `.env` with `docker run --env-file .env`. Unlike
+`python-dotenv`, Docker does not interpret the file: write `KEY=value` with **no quotes** and
+**no inline `# comment`** after the value (Fackel strips a trailing ` # comment` as a safety net,
+but keep comments on their own line).
+
+**Troubleshooting**
+
+| Symptom | Cause and fix |
+|---------|---------------|
+| `400 ... is not a valid model ID` | Typo in the slug, or a trailing comment/quote in the value (common with `docker --env-file`). Copy the slug from the model page. |
+| `404 No endpoints found ... data policy` | No upstream provider for that model satisfies `data_collection: deny`. Pick another model, or relax `FACKEL_OPENROUTER_DATA_COLLECTION=allow` knowing prompts may be stored. |
+| `404 ... Filter by Parameters` / no provider supports the request | `require_parameters` found no provider honouring tools for that model. Choose a model with tool-calling support. |
+| Judge/evaluator fails or returns nothing | The model ignores forced tool calls. Use `openai/gpt-6-luna` for `FACKEL_MODEL_JUDGE`. |
+| `temperature` is not supported | Add the slug fragment to `FACKEL_FIXED_TEMPERATURE_MODELS` (known models are handled automatically). |
+| Exit code 2 at start-up, "missing credential" | `OPENROUTER_API_KEY` is not set in the environment of the process (or container). |
+
+#### Other providers
 
 **Custom OpenAI-compatible providers** (vLLM, LiteLLM, Groq, Together, DeepSeek, …) need no
 code, only environment variables. The provider name comes from the variable name and is used
@@ -182,7 +229,7 @@ hood. Model names follow the GitHub Models format (e.g. `openai/gpt-4.1`, `meta/
 - `openai:gpt-5-mini` — force OpenAI
 - `ollama:llama3.1` — force Ollama
 - `copilot:openai/gpt-4o` — force GitHub Models API
-- `openrouter:anthropic/claude-sonnet-4.5` — force OpenRouter
+- `openrouter:deepseek/deepseek-v4.1-flash` — force OpenRouter
 - `<custom>:model` — a provider defined with `FACKEL_PROVIDER_<CUSTOM>_BASE_URL`
 
 **Model compatibility.** Reasoning models that reject a custom `temperature` (OpenAI GPT-5 and
@@ -195,7 +242,7 @@ Example:
 export FACKEL_MODEL_OSINT=openai:gpt-4o-mini
 export FACKEL_MODEL_REPORT=copilot:openai/gpt-4o
 export FACKEL_MODEL_VULN_SCAN=ollama:qwen2.5
-export FACKEL_MODEL_TRIAGE=openrouter:anthropic/claude-sonnet-4.5
+export FACKEL_MODEL_TRIAGE=openrouter:openai/gpt-6-luna
 ```
 
 ### Provider API keys

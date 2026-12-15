@@ -355,20 +355,41 @@ export FACKEL_MODEL_REPORT=gpt-4o
 
 #### OpenRouter
 
-Use models from Anthropic, Google, DeepSeek, Meta and more with a single
-[OpenRouter](https://openrouter.ai) key, per agent, via the `openrouter:` prefix:
+One [OpenRouter](https://openrouter.ai) key gives access to DeepSeek, OpenAI, Anthropic,
+Google, Meta and many more models, chosen per agent with the `openrouter:` prefix. You do not
+need an OpenAI key when every agent uses it.
+
+1. Create a key at <https://openrouter.ai/keys> and add credit.
+2. Put the recommended (cost-optimised, smoke-tested) preset in your `.env`:
 
 ```bash
-export OPENROUTER_API_KEY=sk-or-...
-export FACKEL_MODEL_TRIAGE=openrouter:anthropic/claude-sonnet-4.5
-export FACKEL_MODEL_REPORT=openrouter:google/gemini-2.5-pro
+OPENROUTER_API_KEY=sk-or-...
+FACKEL_LLM_PROVIDER=openrouter
+FACKEL_DEFAULT_MODEL=deepseek/deepseek-v4.1-flash
+
+FACKEL_MODEL_OSINT=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_PORT_SCAN=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_VULN_SCAN=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_QUERY=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_TRIAGE=openrouter:openai/gpt-6-luna
+FACKEL_MODEL_JUDGE=openrouter:openai/gpt-6-luna
+FACKEL_MODEL_REPORT=openrouter:deepseek/deepseek-v4-pro-0813
+FACKEL_MODEL_REVIEW=openrouter:deepseek/deepseek-v4-pro-0813
 ```
 
-Pick models with tool-calling support. Requests are routed with `data_collection: deny` by
-default (no upstream provider that stores or trains on prompts). Check what each agent
-resolves to with `fackel scan <target> --check-providers`. Tuning, custom OpenAI-compatible
-endpoints (vLLM, LiteLLM, Groq, ...) and the full list of variables are in
-[docs/configuration.md](docs/configuration.md#llm-providers).
+3. Check what each agent resolves to with `fackel scan example.com --check-providers` (it prints the table and then starts the scan; `Ctrl-C` if you only wanted the check).
+
+| Agent(s) | Recommended model | Why |
+|----------|-------------------|-----|
+| `osint`, `port_scan`, `vuln_scan`, `query` | `deepseek/deepseek-v4.1-flash` | cheapest reliable tool caller for the many-turn collection agents |
+| `triage`, `judge` | `openai/gpt-6-luna` | severity judgement and reliable forced tool calls for structured output |
+| `report`, `review` | `deepseek/deepseek-v4-pro-0813` | output-heavy prose, the one place to spend more |
+
+Any model with **tool calling** works; the ones above are the only ones validated by the
+project. Requests are routed with `data_collection: deny` (no provider that stores or trains on
+prompts). With `docker run --env-file .env`, write values without quotes or inline `# comments`.
+Prices, tuning, troubleshooting and custom OpenAI-compatible endpoints (vLLM, LiteLLM, Groq, ...)
+are in [docs/configuration.md](docs/configuration.md#openrouter-setup-and-recommended-models).
 
 #### Ollama
 
