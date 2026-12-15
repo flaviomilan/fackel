@@ -70,6 +70,12 @@ include = ["*"]
 
 [tool.uv]
 package = true
+# Pin the uv CLI so CI, Docker and local resolve the same lockfile format.
+required-version = ">=0.13.12"
+
+# ``meteorjson`` replaces ``orjson`` via langsmith >=0.16 / langgraph-sdk >=0.4.17
+# (Trail of Bits temporary fork; Alpha; maintenance window ends 2027-05-31).
+# Re-evaluate before that date: keep, replace, or pin an alternative.
 
 [tool.ruff]
 target-version = "py312"
@@ -123,7 +129,8 @@ branch = true
 version_toml = ["pyproject.toml:project.version"]
 branch = "main"
 commit_message = "chore(release): {version} [skip ci]"
-build_command = "uv build"
+# Keep uv.lock in sync with the bumped project version (uv integration docs).
+build_command = "uv lock --upgrade-package \"$PACKAGE_NAME\"; git add uv.lock; uv build"
 tag_format = "v{version}"
 
 [tool.semantic_release.changelog]
