@@ -5,7 +5,7 @@ default_install_hook_types: [pre-commit, commit-msg]
 repos:
   # ── General hygiene ────────────────────────────────────────────────────
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
@@ -19,17 +19,24 @@ repos:
         # Sample keys live in the secret-scanner test fixtures on purpose.
         exclude: ^tests/tools/test_js_secret_scanner\.py$
 
-  # ── Ruff (lint + format) ───────────────────────────────────────────────
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.11.2
+  # ── Ruff + commitizen from the project venv (avoids rev drift vs uv.lock) ─
+  - repo: local
     hooks:
       - id: ruff
-        args: [--fix, --exit-non-zero-on-fix]
+        name: ruff
+        entry: uv run ruff check --fix --exit-non-zero-on-fix
+        language: system
+        types: [python]
+        require_serial: true
       - id: ruff-format
-
-  # ── Conventional commits ───────────────────────────────────────────────
-  - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.4.1
-    hooks:
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+        require_serial: true
       - id: commitizen
+        name: commitizen
+        entry: uv run cz check --allow-abort --commit-msg-file
+        language: system
         stages: [commit-msg]
+        pass_filenames: false

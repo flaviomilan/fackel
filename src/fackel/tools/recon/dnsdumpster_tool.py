@@ -10,7 +10,7 @@ import re
 from typing import Any
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from langchain_core.tools import ToolException
 from pydantic import BaseModel, Field
 
@@ -55,7 +55,7 @@ def _fetch_jwt() -> str:
     return match.group(1)
 
 
-def _parse_host_table(table: BeautifulSoup) -> list[dict[str, Any]]:
+def _parse_host_table(table: Tag) -> list[dict[str, Any]]:
     """Extract host records (subdomains) from a DNSDumpster HTML table."""
     hosts: list[dict[str, Any]] = []
     for row in table.find_all("tr"):
@@ -79,7 +79,7 @@ def _parse_host_table(table: BeautifulSoup) -> list[dict[str, Any]]:
     return hosts
 
 
-def _parse_simple_table(table: BeautifulSoup) -> list[str]:
+def _parse_simple_table(table: Tag) -> list[str]:
     """Extract plain-text rows from a DNS/MX/TXT table."""
     rows: list[str] = []
     for row in table.find_all("tr"):

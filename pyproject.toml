@@ -13,7 +13,7 @@ authors = [{ name = "Fackel Team" }]
 dependencies = [
   "python-whois>=0.9.6",
   "shodan>=1.31",
-  "ddgs>=1.1.1",
+  "ddgs>=9.12.1",
   "censys>=2.3.0",
   "langchain>=1.4.0",
   "langchain-openai>=1.6.2",
@@ -22,12 +22,12 @@ dependencies = [
   "langgraph-checkpoint-sqlite>=3.1.1",
   "beautifulsoup4>=4.15.0",
   "requests>=2.34.2",
-  "python-dotenv>=1.2.3",
+  "python-dotenv>=1.2.4",
   "python-nmap>=0.7.1",
-  "pydantic>=2.6",
-  "typer>=0.27.2",
+  "pydantic>=2.14.4",
+  "typer>=0.29.3",
   "rich>=15.0.0",
-  "prompt-toolkit>=3.0",
+  "prompt-toolkit>=3.0.53",
 ]
 
 [project.scripts]
@@ -40,18 +40,17 @@ Issues = "https://github.com/flaviomilan/fackel/issues"
 
 [project.optional-dependencies]
 dev = [
-  "ruff>=0.16.7",
-  "mypy>=2.3.1",
-  "pytest>=9.0.3",
-  "pytest-asyncio>=1.4.0",
-  "coverage>=7.16.1",
+  "ruff>=0.17.7",
+  "mypy>=2.4.1",
+  "pytest>=9.2.0",
+  "pytest-asyncio>=1.5.0",
+  "coverage>=7.18.0",
   "pip-audit>=2.10.1",
-  "python-semantic-release>=10.6.1",
-  "commitizen>=4.18.1",
-  "pre-commit>=4.6.2",
+  "python-semantic-release>=10.7.0",
+  "commitizen>=4.20.1",
+  "pre-commit>=4.7.0",
   "types-requests>=2.33.0.20260906",
   "types-python-nmap>=0.7.1.20260508",
-  "types-beautifulsoup4>=4.12",
 ]
 
 [tool.setuptools]
@@ -114,6 +113,7 @@ exclude = ["tests/fixtures"]
 testpaths = ["tests"]
 addopts = "-q"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
   "slow: marks tests as slow (deselect with '-m \"not slow\"')",
   "integration: marks tests that hit external services",
