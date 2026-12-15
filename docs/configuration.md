@@ -661,7 +661,7 @@ running as root: `--cap-add NET_RAW`, or as a last resort `--user 0`.
 | Arg | Default | Description |
 |-----|---------|-------------|
 | `INSTALL_MODE` | `full` | `full` or `minimal` |
-| `PYTHON_VERSION` | `3.12` | Python base image version |
+| `PYTHON_VERSION` | `3.13` | Python base image version |
 | `GO_VERSION` | `1.27` | Go compiler used to build the Go tools |
 | `RUST_VERSION` | `1.100` | Rust compiler used to build feroxbuster |
 | `UV_VERSION` | `0.13.12` | `uv` used to install `uv.lock` |
