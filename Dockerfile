@@ -30,7 +30,7 @@
 # ---------------------------------------------------------------------------
 # Args
 # ---------------------------------------------------------------------------
-ARG PYTHON_VERSION=3.12
+ARG PYTHON_VERSION=3.13
 ARG GO_VERSION=1.27
 ARG RUST_VERSION=1.100
 ARG UV_VERSION=0.13.15
@@ -57,7 +57,7 @@ ARG FEROXBUSTER_VERSION=2.14.0
 # ===========================================================================
 # Stage 1 — Go tool compilation
 # ===========================================================================
-FROM golang:${GO_VERSION}-bookworm AS go-builder
+FROM golang:${GO_VERSION}-trixie AS go-builder
 
 ARG INSTALL_MODE
 ARG SUBFINDER_VERSION NAABU_VERSION NUCLEI_VERSION HTTPX_VERSION KATANA_VERSION DNSX_VERSION
@@ -92,7 +92,7 @@ RUN if [ "$INSTALL_MODE" = "full" ]; then \
 # ===========================================================================
 # Stage 2 — Rust tool compilation (full mode only)
 # ===========================================================================
-FROM rust:${RUST_VERSION}-bookworm AS rust-builder
+FROM rust:${RUST_VERSION}-trixie AS rust-builder
 
 ARG INSTALL_MODE
 ARG FEROXBUSTER_VERSION
@@ -109,7 +109,7 @@ RUN mkdir -p /out/tools \
 # `COPY --from` does not expand build args, hence the named stage.
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
-FROM python:${PYTHON_VERSION}-slim-bookworm AS venv-builder
+FROM python:${PYTHON_VERSION}-slim-trixie AS venv-builder
 
 COPY --from=uv /uv /usr/local/bin/uv
 
@@ -134,11 +134,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ===========================================================================
 # Stage 4 — Runtime
 # ===========================================================================
-FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
+FROM python:${PYTHON_VERSION}-slim-trixie AS runtime
 
 ARG INSTALL_MODE
 ARG TRUFFLEHOG_VERSION=v3.100.1
-ARG WPSCAN_VERSION=3.8.28
+ARG WPSCAN_VERSION=4.2.1
 ARG WAFW00F_VERSION=2.4.2
 ARG SQLMAP_VERSION=1.10.12
 ARG MAIGRET_VERSION=0.6.7
@@ -159,11 +159,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # ---------------------------------------------------------------------------
 # System packages
 #   nmap/whois          — wrapped CLIs
-#   libpcap0.8          — naabu / nmap raw scanning
-#   ruby + libcurl4     — wpscan and whatweb runtime
-#   openssl, bsdextrautils (hexdump), procps (ps), dnsutils (dig)
+#   libpcap0.8t64          — naabu / nmap raw scanning
+#   ruby + libcurl4t64  — wpscan and whatweb runtime
+#   openssl, bsdextrautils (hexdump), procps (ps), bind9-dnsutils (dig)
 #                       — testssl.sh refuses to start without them
-# SecLists is not packaged for Debian bookworm; the tools fall back to the
+# SecLists is not packaged for Debian trixie; the tools fall back to the
 # bundled wordlist in fackel.tools.scanning.wordlists.
 # ---------------------------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -172,13 +172,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         git \
         curl \
         ca-certificates \
-        libpcap0.8 \
+        libpcap0.8t64 \
         ruby \
-        libcurl4 \
+        libcurl4t64 \
         openssl \
         bsdextrautils \
         procps \
-        dnsutils \
+        bind9-dnsutils \
     && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
