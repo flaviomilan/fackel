@@ -89,25 +89,31 @@ pre-commit hook validates your commit messages automatically.
 
 ### Allowed types
 
-| Type | Meaning |
-|------|---------|
-| `feat` | New feature |
-| `fix` | Bug fix |
-| `perf` | Performance improvement |
-| `refactor` | Code change that neither fixes nor adds |
-| `revert` | Reverts a previous commit |
-| `docs` | Documentation only |
-| `style` | Formatting, whitespace (no logic change) |
-| `test` | Adding or updating tests |
-| `chore` | Maintenance (deps, CI, tooling) |
-| `ci` | CI/CD pipeline changes |
-| `build` | Build system or dependency changes |
+| Type | Meaning | Release |
+|------|---------|---------|
+| `feat` | New feature | **minor** |
+| `fix` | Bug fix | **patch** |
+| `perf` | Performance improvement | **patch** |
+| `refactor` | Code change that neither fixes nor adds | **patch** |
+| `revert` | Reverts a previous commit | **patch** |
+| `docs` | Documentation only | none |
+| `style` | Formatting, whitespace (no logic change) | none |
+| `test` | Adding or updating tests | none |
+| `chore` | Maintenance (deps, CI, tooling) | none |
+| `ci` | CI/CD pipeline changes | none |
+| `build` | Build system or dependency changes | none |
+
+Releases are cut automatically by [python-semantic-release](https://python-semantic-release.readthedocs.io/)
+on push to `main`. Only the types marked above bump the version. Dependency
+upgrades that should ship as a patch must use `fix(deps): …` (not `chore(deps)`),
+and the PR title matters when GitHub squash-merges.
 
 ### Examples
 
 ```bash
 git commit -m "feat(tools): add gospider web crawler"
 git commit -m "fix(ssrf): reject IPv6 mapped addresses"
+git commit -m "fix(deps): upgrade langchain stack"
 git commit -m "docs: update configuration reference"
 ```
 
