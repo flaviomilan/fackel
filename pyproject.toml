@@ -62,7 +62,11 @@ where = ["src"]
 include = ["*"]
 
 [tool.setuptools.package-data]
+"fackel" = ["py.typed"]
 "fackel.tools.scanning" = ["wordlists/*.txt"]
+# Agent prompts are markdown files loaded at runtime; without this a wheel or
+# Docker (non-editable) install has no prompts at all.
+"fackel.prompts" = ["*.md", "**/*.md"]
 
 [tool.uv]
 package = true

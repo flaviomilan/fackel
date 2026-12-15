@@ -1,0 +1,61 @@
+name: Docker image
+
+# Builds the image and *executes* every tool inside it (scripts/verify-image.py).
+# A full build compiles Go and Rust tools (~15 min), so it only runs when
+# something that affects the image changes.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - pyproject.toml
+      - uv.lock
+      - scripts/verify-image.py
+      - src/fackel/tooling/binaries.py
+      - .github/workflows/docker.yml
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - pyproject.toml
+      - uv.lock
+      - scripts/verify-image.py
+      - src/fackel/tooling/binaries.py
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build & verify (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [minimal, full]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build image
+        run: |
+          docker build \
+            --build-arg INSTALL_MODE=${{ matrix.mode }} \
+            --tag fackel:ci-${{ matrix.mode }} .
+
+      - name: Verify every tool runs inside the image
+        run: |
+          docker run --rm \
+            -v "$PWD/scripts:/scripts:ro" \
+            --entrypoint python \
+            fackel:ci-${{ matrix.mode }} \
+            /scripts/verify-image.py --mode ${{ matrix.mode }}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
 import time
 import uuid
@@ -18,6 +19,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.config import merge_configs
 from langgraph.types import Command
 
+from fackel.llm.content import content_to_text
 from fackel.settings import get_settings
 
 from .events import _tool_approval_callback_var, emit
@@ -26,28 +28,69 @@ from .toolio import _emit_tool_result_event, emit_content_blocks, validate_tool_
 
 logger = logging.getLogger(__name__)
 
-try:
-    from openai import APIConnectionError, APITimeoutError, RateLimitError
 
-    _LLM_TRANSIENT_ERRORS: tuple[type[Exception], ...] = (
-        RateLimitError,
-        APIConnectionError,
-        APITimeoutError,
-    )
-except ImportError:  # pragma: no cover - openai always installed via langchain-openai
-    _LLM_TRANSIENT_ERRORS = ()
+def _collect_transient_errors() -> tuple[type[Exception], ...]:
+    """Collect retryable LLM transport errors from every installed SDK.
+
+    Fackel can talk to OpenAI-compatible gateways (OpenAI, OpenRouter,
+    GitHub Models), Ollama (``httpx``) and native providers; each raises its
+    own exception types for rate limits, timeouts and upstream 5xx errors.
+    SDKs that are not installed are skipped.
+    """
+    errors: list[type[Exception]] = []
+    try:
+        from openai import (
+            APIConnectionError,
+            APITimeoutError,
+            InternalServerError,
+            RateLimitError,
+        )
+
+        errors += [RateLimitError, APIConnectionError, APITimeoutError, InternalServerError]
+    except ImportError:  # pragma: no cover - openai always installed via langchain-openai
+        pass
+    try:
+        import httpx
+
+        errors += [httpx.TransportError]
+    except ImportError:  # pragma: no cover - httpx is a transitive dependency
+        pass
+    try:
+        # Optional SDK (native Anthropic provider): resolved dynamically so it
+        # is neither a hard dependency nor a type-checking requirement.
+        anthropic = importlib.import_module("anthropic")
+        errors += [
+            anthropic.RateLimitError,
+            anthropic.APIConnectionError,
+            anthropic.APITimeoutError,
+            anthropic.InternalServerError,
+        ]
+    except (ImportError, AttributeError):
+        pass
+    return tuple(errors)
+
+
+_LLM_TRANSIENT_ERRORS: tuple[type[Exception], ...] = _collect_transient_errors()
+
+
+def _chunk_text(content: Any) -> str:
+    """Flatten an ``AIMessageChunk.content`` to the text to stream for display.
+
+    Chunk content is a list of blocks for Anthropic/Bedrock-style models;
+    returning the raw list breaks consumers that treat the ``token`` event's
+    content as text.  Reasoning is streamed via the ``reasoning_trace`` event
+    instead, so non-text blocks are dropped (see :func:`content_to_text`).
+    """
+    return content_to_text(content)
 
 
 def agent_summary(messages: list[Any]) -> str:
     """Return the last AI message content, or a fallback."""
     for msg in reversed(messages):
-        if (
-            isinstance(msg, AIMessage)
-            and isinstance(msg.content, str)
-            and msg.content.strip()
-            and not getattr(msg, "tool_calls", None)
-        ):
-            return msg.content.strip()
+        if isinstance(msg, AIMessage) and not getattr(msg, "tool_calls", None):
+            text = content_to_text(msg.content).strip()
+            if text:
+                return text
     return "No findings."
 
 
@@ -192,7 +235,9 @@ class _AgentStreamer:
         """Handle token-level streaming for real-time display."""
         chunk, _metadata = event
         if isinstance(chunk, AIMessageChunk) and chunk.content and not chunk.tool_call_chunks:
-            emit(self._phase, "token", {"content": chunk.content})
+            text = _chunk_text(chunk.content)
+            if text:
+                emit(self._phase, "token", {"content": text})
 
     def _on_node_update(self, event: dict[str, Any]) -> None:
         """Handle node-level updates for reliable message collection."""

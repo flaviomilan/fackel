@@ -97,6 +97,29 @@ class TestEnvOverride:
         s = get_settings()
         assert s.default_model == "gpt-4o"
 
+    def test_openrouter_defaults(self, monkeypatch):
+        for var in (
+            "FACKEL_OPENROUTER_BASE_URL",
+            "FACKEL_OPENROUTER_DATA_COLLECTION",
+            "FACKEL_OPENROUTER_REQUIRE_PARAMETERS",
+            "FACKEL_OPENROUTER_PROVIDER_ORDER",
+        ):
+            monkeypatch.delenv(var, raising=False)
+        s = get_settings()
+        assert s.openrouter_base_url == "https://openrouter.ai/api/v1"
+        assert s.openrouter_data_collection == "deny"
+        assert s.openrouter_require_parameters is True
+        assert s.openrouter_provider_order == ""
+
+    def test_openrouter_from_env(self, monkeypatch):
+        monkeypatch.setenv("FACKEL_OPENROUTER_DATA_COLLECTION", "ALLOW")
+        monkeypatch.setenv("FACKEL_OPENROUTER_REQUIRE_PARAMETERS", "0")
+        monkeypatch.setenv("FACKEL_OPENROUTER_PROVIDER_ORDER", "anthropic,openai")
+        s = get_settings()
+        assert s.openrouter_data_collection == "allow"
+        assert s.openrouter_require_parameters is False
+        assert s.openrouter_provider_order == "anthropic,openai"
+
     def test_llm_request_timeout_from_env(self, monkeypatch):
         monkeypatch.setenv("FACKEL_LLM_REQUEST_TIMEOUT", "60")
         s = get_settings()
@@ -166,3 +189,29 @@ class TestCaching:
         s2 = get_settings()
         assert s2.scan_timeout == 999
         assert s1 is not s2
+
+
+class TestInlineEnvComments:
+    """``docker --env-file`` / k8s Secrets keep ``# comment`` inside the value."""
+
+    def test_model_id_with_inline_comment_is_cleaned(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from fackel.agents.config import get_model
+
+        monkeypatch.setenv(
+            "FACKEL_MODEL_OSINT", "openrouter:deepseek/deepseek-v4.1-flash  # 0.05 / 0.20"
+        )
+        assert get_model("osint") == "openrouter:deepseek/deepseek-v4.1-flash"
+
+    def test_numeric_and_bool_values_with_inline_comment(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FACKEL_SCAN_TIMEOUT", "120   # seconds")
+        _reset_settings()
+        assert get_settings().scan_timeout == 120
+        _reset_settings()
+
+    def test_hash_without_leading_space_is_preserved(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from fackel.settings import getenv_clean
+
+        monkeypatch.setenv("FACKEL_X", "https://example.com/#anchor")
+        assert getenv_clean("FACKEL_X") == "https://example.com/#anchor"

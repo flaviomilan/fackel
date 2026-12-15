@@ -333,6 +333,13 @@ class TestRedactSecrets:
         assert "sk-super-secret-12345678" not in result
         assert "[REDACTED]" in result
 
+    def test_redacts_openrouter_key(self, monkeypatch) -> None:
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-abcdef0123456789")
+        _reset_secret_cache()
+        result = redact_secrets("401 from gateway for key sk-or-v1-abcdef0123456789")
+        assert "sk-or-v1-abcdef0123456789" not in result
+        assert "[REDACTED]" in result
+
     def test_no_redaction_when_no_secrets(self, monkeypatch) -> None:
         monkeypatch.delenv("SHODAN_API_KEY", raising=False)
         monkeypatch.delenv("VIRUSTOTAL_API_KEY", raising=False)

@@ -28,16 +28,29 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+_INLINE_COMMENT = re.compile(r"\s+#.*$")
+
+
+def getenv_clean(key: str, default: str = "") -> str:
+    """``os.getenv`` that drops a trailing `` # comment`` from the value.
+
+    ``python-dotenv`` strips inline comments, but ``docker --env-file`` and
+    Kubernetes Secrets built from a ``.env`` do not — the comment then becomes part
+    of the value (e.g. a model ID such as ``deepseek/x # 0.05 / 0.20``).
+    """
+    return _INLINE_COMMENT.sub("", os.getenv(key, default)).strip()
+
 
 def _env_int(key: str, default: int) -> int:
     """Read *key* from the environment as ``int``, falling back to *default*."""
-    raw = os.getenv(key, "").strip()
+    raw = getenv_clean(key)
     if raw:
         try:
             return int(raw)
@@ -53,7 +66,7 @@ def _env_int(key: str, default: int) -> int:
 
 def _env_float(key: str, default: float) -> float:
     """Read *key* from the environment as ``float``, falling back to *default*."""
-    raw = os.getenv(key, "").strip()
+    raw = getenv_clean(key)
     if raw:
         try:
             return float(raw)
@@ -69,15 +82,15 @@ def _env_float(key: str, default: float) -> float:
 
 def _env_str(key: str, default: str) -> str:
     """Read *key* from the environment as ``str``, falling back to *default*."""
-    return os.getenv(key, default).strip() or default
+    return getenv_clean(key, default) or default
 
 
 def _env_bool(key: str, default: bool) -> bool:
     """Read *key* from the environment as a boolean, falling back to *default*."""
-    raw = os.getenv(key)
-    if raw is None or not raw.strip():
+    raw = getenv_clean(key)
+    if not raw:
         return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
+    return raw.lower() in {"1", "true", "yes", "on"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,13 +128,43 @@ class Settings:
     """``FACKEL_DEFAULT_MODEL`` — fallback LLM model name (default ``gpt-5-mini``)."""
 
     llm_provider: str
-    """``FACKEL_LLM_PROVIDER`` — default LLM provider when model name lacks a "provider:model" prefix (default "openai"; supported: "openai", "ollama")."""
+    """``FACKEL_LLM_PROVIDER`` — default LLM provider when model name lacks a "provider:model" prefix (default "openai"; supported: "openai", "ollama", "copilot", "openrouter")."""
 
     ollama_base_url: str
     """``FACKEL_OLLAMA_BASE_URL`` — base URL of the Ollama server (default "http://localhost:11434"). Only used when provider is "ollama"."""
 
     copilot_api_base: str
     """``FACKEL_COPILOT_API_BASE`` — base URL of the GitHub Models API (default "https://models.github.ai/inference"). Only used when provider is "copilot"."""
+
+    openrouter_base_url: str
+    """``FACKEL_OPENROUTER_BASE_URL`` — OpenRouter API base URL (default "https://openrouter.ai/api/v1"). Only used when provider is "openrouter"."""
+
+    openrouter_app_name: str
+    """``FACKEL_OPENROUTER_APP_NAME`` — app title sent as ``X-Title`` for OpenRouter attribution (default "fackel")."""
+
+    openrouter_site_url: str
+    """``FACKEL_OPENROUTER_SITE_URL`` — site URL sent as ``HTTP-Referer`` for OpenRouter attribution (default: the project repository)."""
+
+    openrouter_data_collection: str
+    """``FACKEL_OPENROUTER_DATA_COLLECTION`` — ``"deny"`` (default) or ``"allow"``.
+
+    ``"deny"`` restricts OpenRouter routing to upstream providers that do not
+    store or train on prompts. Scan data (targets, findings) is sensitive, so
+    the safe choice is the default; some models are unavailable under it."""
+
+    openrouter_require_parameters: bool
+    """``FACKEL_OPENROUTER_REQUIRE_PARAMETERS`` — only route to upstream providers
+    that support every request parameter, notably ``tools`` (default ``True``).
+    Prevents a model silently ignoring tool definitions."""
+
+    openrouter_provider_order: str
+    """``FACKEL_OPENROUTER_PROVIDER_ORDER`` — optional comma-separated upstream
+    provider preference (e.g. ``"anthropic,openai"``). Empty (default) lets OpenRouter route."""
+
+    fixed_temperature_models: str
+    """``FACKEL_FIXED_TEMPERATURE_MODELS`` — comma-separated model-slug fragments
+    that reject a custom ``temperature`` (default empty), on top of the built-in
+    list (GPT-5+, o-series, recent Claude). ``build_llm`` omits the parameter for them."""
 
     llm_request_timeout: int
     """``FACKEL_LLM_REQUEST_TIMEOUT`` — per-request LLM timeout in seconds (default 120)."""
@@ -207,6 +250,15 @@ def _load_settings() -> Settings:
         llm_provider=_env_str("FACKEL_LLM_PROVIDER", "openai"),
         ollama_base_url=_env_str("FACKEL_OLLAMA_BASE_URL", "http://localhost:11434"),
         copilot_api_base=_env_str("FACKEL_COPILOT_API_BASE", "https://models.github.ai/inference"),
+        openrouter_base_url=_env_str("FACKEL_OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+        openrouter_app_name=_env_str("FACKEL_OPENROUTER_APP_NAME", "fackel"),
+        openrouter_site_url=_env_str(
+            "FACKEL_OPENROUTER_SITE_URL", "https://github.com/flaviomilan/fackel"
+        ),
+        openrouter_data_collection=_env_str("FACKEL_OPENROUTER_DATA_COLLECTION", "deny").lower(),
+        openrouter_require_parameters=_env_bool("FACKEL_OPENROUTER_REQUIRE_PARAMETERS", True),
+        openrouter_provider_order=_env_str("FACKEL_OPENROUTER_PROVIDER_ORDER", ""),
+        fixed_temperature_models=_env_str("FACKEL_FIXED_TEMPERATURE_MODELS", ""),
         llm_request_timeout=_env_int("FACKEL_LLM_REQUEST_TIMEOUT", 120),
         llm_max_retries=_env_int("FACKEL_LLM_MAX_RETRIES", 1),
         llm_retry_delay=_env_float("FACKEL_LLM_RETRY_DELAY", 5.0),

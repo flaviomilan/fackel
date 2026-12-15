@@ -81,6 +81,42 @@ class TestParallelToolCalls:
 
         assert request.model_settings["parallel_tool_calls"] is False
 
+    def test_skips_parallel_tool_calls_when_no_tools(self):
+        """Verify the flag is omitted when the request carries no tools.
+
+        The OpenAI API returns a 400 error when ``parallel_tool_calls`` is
+        sent without any ``tools`` (e.g. a tool-free reasoning turn).
+        """
+        mw = ParallelToolCalls()
+        request = MagicMock()
+        request.model_settings = {}
+        request.tools = []
+        request.model = MagicMock()
+        request.model.__class__.__name__ = "ChatOpenAI"
+        handler = MagicMock(return_value=MagicMock())
+
+        mw.wrap_model_call(request, handler)
+
+        assert "parallel_tool_calls" not in request.model_settings
+        handler.assert_called_once_with(request)
+
+    @pytest.mark.asyncio
+    async def test_awrap_model_call_skips_when_no_tools(self):
+        """Verify the async path omits the flag when there are no tools."""
+        mw = ParallelToolCalls()
+        request = MagicMock()
+        request.model_settings = {}
+        request.tools = []
+        request.model = MagicMock()
+        request.model.__class__.__name__ = "ChatOpenAI"
+
+        async def async_handler(req):
+            return MagicMock()
+
+        await mw.awrap_model_call(request, async_handler)
+
+        assert "parallel_tool_calls" not in request.model_settings
+
     @pytest.mark.asyncio
     async def test_awrap_model_call_sets_parallel_tool_calls(self):
         """Verify async method also sets parallel_tool_calls for OpenAI."""

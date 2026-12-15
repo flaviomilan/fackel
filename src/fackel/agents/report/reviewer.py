@@ -22,6 +22,7 @@ from langchain_core.runnables import RunnableConfig
 
 from fackel.agents.config import build_llm
 from fackel.domain import InformationType
+from fackel.llm.content import content_to_text
 from fackel.persistence.store import InformationStore
 
 logger = logging.getLogger(__name__)
@@ -133,7 +134,7 @@ def review_report(
             [SystemMessage(content=_REVIEW_SYSTEM), HumanMessage(content=human)],
             config=config,
         )
-        final = response.content if isinstance(response.content, str) else str(response.content)
+        final = content_to_text(response.content)
     except Exception:
         logger.exception("review_report: LLM review failed — keeping the draft")
         final = draft

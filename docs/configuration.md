@@ -10,6 +10,8 @@ model selection, API keys, CLI options, and infrastructure setup.
 - [Environment variables](#environment-variables)
   - [Required](#required)
   - [Model selection](#model-selection)
+    - [LLM providers](#llm-providers)
+    - [OpenRouter: setup and recommended models](#openrouter-setup-and-recommended-models)
   - [Provider API keys](#provider-api-keys)
   - [Tool timeouts](#tool-timeouts)
   - [Operational settings](#operational-settings)
@@ -18,7 +20,6 @@ model selection, API keys, CLI options, and infrastructure setup.
   - [Observability — LangSmith tracing](#observability--langsmith-tracing)
 - [CLI options](#cli-options)
 - [Provider key gating](#provider-key-gating)
-- [Infrastructure — Docker Compose (optional)](#infrastructure--docker-compose-optional)
 - [.env file](#env-file)
 - [Python API configuration](#python-api-configuration)
 - [Docker](#docker)
@@ -31,10 +32,12 @@ model selection, API keys, CLI options, and infrastructure setup.
 
 | Variable | Description |
 |----------|-------------|
-| `OPENAI_API_KEY` | OpenAI API key (or compatible provider). Used by all agents. |
+| `OPENAI_API_KEY` | OpenAI API key. Required while any agent uses the `openai` provider (the default). |
 
-This is the **only** required variable. Everything else has sensible defaults or
-degrades gracefully.
+Fackel needs **one LLM credential** for the provider(s) your agents resolve to:
+`OPENAI_API_KEY` (default), `OPENROUTER_API_KEY`, `GITHUB_TOKEN` (copilot), or none for
+a local Ollama. Everything else has sensible defaults or degrades gracefully. See
+[LLM providers](#llm-providers).
 
 ### Model selection
 
@@ -49,6 +52,8 @@ Each agent reads its model from a dedicated environment variable, falling back t
 | `FACKEL_MODEL_TRIAGE` | Triage structured output | `gpt-5-mini` |
 | `FACKEL_MODEL_REPORT` | Report synthesis | `gpt-5-mini` |
 | `FACKEL_MODEL_JUDGE` | Phase quality evaluator | `gpt-5-mini` |
+| `FACKEL_MODEL_REVIEW` | Report reviewer | `gpt-5-mini` |
+| `FACKEL_MODEL_QUERY` | `fackel query` Q&A | `gpt-5-mini` |
 
 The naming convention is `FACKEL_MODEL_{AGENT_NAME}` where `AGENT_NAME` is
 uppercase. The lookup function:
@@ -79,7 +84,14 @@ export FACKEL_MODEL_JUDGE=claude-sonnet-4-20250514
 
 #### LLM providers
 
-Fackel uses LangChain's `init_chat_model` and supports **OpenAI** (default), **Ollama** (local-first), and **GitHub Models API** (Copilot).
+Fackel uses LangChain's `init_chat_model` and supports **OpenAI** (default), **OpenRouter**
+(hundreds of models behind one key), **Ollama** (local-first), **GitHub Models API** (Copilot),
+and any **custom OpenAI-compatible endpoint**. Providers are mixed freely per agent through the
+`provider:model` prefix, and the registry lives in `src/fackel/llm/providers.py`.
+
+Run `fackel scan <target> --check-providers` to see the provider, model and credential each
+agent resolves to. The scan also aborts at start-up (exit code 2) when an agent resolves to a
+provider whose credential is missing, instead of failing mid-scan.
 
 **OpenAI** is the default. Set `OPENAI_API_KEY` and optionally `FACKEL_DEFAULT_MODEL`:
 
@@ -87,6 +99,97 @@ Fackel uses LangChain's `init_chat_model` and supports **OpenAI** (default), **O
 export OPENAI_API_KEY=sk-...
 export FACKEL_DEFAULT_MODEL=gpt-5-mini
 ```
+
+#### OpenRouter: setup and recommended models
+
+[OpenRouter](https://openrouter.ai) gives one key access to hundreds of models (DeepSeek,
+OpenAI, Anthropic, Google, Meta, ...; [model list](https://openrouter.ai/models)). Models are
+addressed by their OpenRouter slug behind the `openrouter:` prefix. It is the easiest way to run
+Fackel on cheap, non-OpenAI models, and you do **not** need an `OPENAI_API_KEY` when every agent
+uses it.
+
+**1. Create a key** at <https://openrouter.ai/keys> and add credit to the account.
+
+**2. Put the recommended preset in your `.env`** (also available, commented, in `.env.example`):
+
+```bash
+OPENROUTER_API_KEY=sk-or-...
+
+FACKEL_LLM_PROVIDER=openrouter
+FACKEL_DEFAULT_MODEL=deepseek/deepseek-v4.1-flash
+
+FACKEL_MODEL_OSINT=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_PORT_SCAN=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_VULN_SCAN=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_QUERY=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_TRIAGE=openrouter:openai/gpt-6-luna
+FACKEL_MODEL_JUDGE=openrouter:openai/gpt-6-luna
+FACKEL_MODEL_REPORT=openrouter:deepseek/deepseek-v4-pro-0813
+FACKEL_MODEL_REVIEW=openrouter:deepseek/deepseek-v4-pro-0813
+```
+
+**3. Check what each agent resolves to:**
+
+```bash
+fackel scan example.com --check-providers
+```
+
+This prints the provider, model and credential status of every agent, **then the scan
+starts**: press `Ctrl-C` once the table looks right if you only wanted the check. The scan also aborts at start-up (exit code 2) when an agent resolves to a provider whose
+credential is missing, instead of failing halfway through.
+
+**Recommended models** (USD per 1M tokens in/out, checked 2026-12-13 against the OpenRouter
+catalog; prices move, so verify before relying on them). Every model below was smoke-tested for
+tool calling, and the judge for forced-tool structured output, under `data_collection: deny`:
+
+| Agent(s) | Model | Price | Why |
+|----------|-------|-------|-----|
+| `osint`, `port_scan`, `vuln_scan`, `query` | `deepseek/deepseek-v4.1-flash` | 0.05 / 0.20 | Many tool-calling turns with large repeated context: cheapest reliable tool caller |
+| `triage` | `openai/gpt-6-luna` | 0.10 / 0.50 | One call over all findings; severity judgement matters more than raw price |
+| `judge` | `openai/gpt-6-luna` | 0.10 / 0.50 | Small structured call per phase; a different family from the collectors it grades. `gpt-oss-120b` is cheaper but ignored the forced tool call (0/3) |
+| `report`, `review` | `deepseek/deepseek-v4-pro-0813` | 0.55 / 2.00 | Output-heavy prose; the one place to spend more |
+
+**Choosing a different model.** Any model works if it supports **tool calling**, because every
+ReAct agent depends on it (the `judge` additionally needs *forced* tool calls). Only the models
+above were validated by the project; others are unverified. To trade cost for quality, upgrade
+the agents in this order: `report`/`review`, then `triage`, then the collectors. Variant
+suffixes such as `:free` or `:nitro` are part of the slug and are preserved.
+
+**Privacy.** Scan data (targets, findings) is sensitive, so Fackel routes OpenRouter requests
+with **`data_collection: deny`** (only upstream providers that do not store or train on prompts)
+and **`require_parameters: true`** (only providers that honour tool definitions). Both are
+tunable (see [OpenRouter tuning](#openrouter-tuning)); some models are unavailable under `deny`.
+
+**Running in Docker.** Pass the same `.env` with `docker run --env-file .env`. Unlike
+`python-dotenv`, Docker does not interpret the file: write `KEY=value` with **no quotes** and
+**no inline `# comment`** after the value (Fackel strips a trailing ` # comment` as a safety net,
+but keep comments on their own line).
+
+**Troubleshooting**
+
+| Symptom | Cause and fix |
+|---------|---------------|
+| `400 ... is not a valid model ID` | Typo in the slug, or a trailing comment/quote in the value (common with `docker --env-file`). Copy the slug from the model page. |
+| `404 No endpoints found ... data policy` | No upstream provider for that model satisfies `data_collection: deny`. Pick another model, or relax `FACKEL_OPENROUTER_DATA_COLLECTION=allow` knowing prompts may be stored. |
+| `404 ... Filter by Parameters` / no provider supports the request | `require_parameters` found no provider honouring tools for that model. Choose a model with tool-calling support. |
+| Judge/evaluator fails or returns nothing | The model ignores forced tool calls. Use `openai/gpt-6-luna` for `FACKEL_MODEL_JUDGE`. |
+| `temperature` is not supported | Add the slug fragment to `FACKEL_FIXED_TEMPERATURE_MODELS` (known models are handled automatically). |
+| Exit code 2 at start-up, "missing credential" | `OPENROUTER_API_KEY` is not set in the environment of the process (or container). |
+
+#### Other providers
+
+**Custom OpenAI-compatible providers** (vLLM, LiteLLM, Groq, Together, DeepSeek, …) need no
+code, only environment variables. The provider name comes from the variable name and is used
+lower-cased as the prefix:
+
+```bash
+export FACKEL_PROVIDER_VLLM_BASE_URL=http://127.0.0.1:8000/v1   # required, defines "vllm"
+export FACKEL_PROVIDER_VLLM_API_KEY=...                          # optional
+export FACKEL_MODEL_VULN_SCAN=vllm:qwen2.5-72b-instruct
+```
+
+Built-in providers (`openai`, `ollama`, `copilot`, `openrouter`) cannot be shadowed this way;
+other names (e.g. `groq`) are routed to the custom endpoint instead of LangChain's native one.
 
 **Ollama** runs LLMs locally. Install [Ollama](https://ollama.ai), pull a model with tool support, then set:
 
@@ -126,6 +229,12 @@ hood. Model names follow the GitHub Models format (e.g. `openai/gpt-4.1`, `meta/
 - `openai:gpt-5-mini` — force OpenAI
 - `ollama:llama3.1` — force Ollama
 - `copilot:openai/gpt-4o` — force GitHub Models API
+- `openrouter:deepseek/deepseek-v4.1-flash` — force OpenRouter
+- `<custom>:model` — a provider defined with `FACKEL_PROVIDER_<CUSTOM>_BASE_URL`
+
+**Model compatibility.** Reasoning models that reject a custom `temperature` (OpenAI GPT-5 and
+o-series, also through OpenRouter) automatically use their default instead. Structured output
+(the judge) uses tool calling on OpenRouter because not every model honours `json_schema`.
 
 Example:
 
@@ -133,6 +242,7 @@ Example:
 export FACKEL_MODEL_OSINT=openai:gpt-4o-mini
 export FACKEL_MODEL_REPORT=copilot:openai/gpt-4o
 export FACKEL_MODEL_VULN_SCAN=ollama:qwen2.5
+export FACKEL_MODEL_TRIAGE=openrouter:openai/gpt-6-luna
 ```
 
 ### Provider API keys
@@ -200,13 +310,28 @@ overridden via a `FACKEL_*` environment variable.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FACKEL_LLM_PROVIDER` | `openai` | Default LLM provider when model name has no prefix. Supported: `"openai"`, `"ollama"`, `"copilot"`. |
+| `FACKEL_LLM_PROVIDER` | `openai` | Default LLM provider when model name has no prefix. Supported: `"openai"`, `"ollama"`, `"copilot"`, `"openrouter"`, or a custom provider name. |
 | `FACKEL_OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server base URL. |
 | `FACKEL_COPILOT_API_BASE` | `https://models.github.ai/inference` | GitHub Models API base URL. Only used when provider is `"copilot"`. |
 | `GITHUB_TOKEN` | *(none)* | GitHub Personal Access Token. Required when provider is `"copilot"`. |
+| `OPENROUTER_API_KEY` | *(none)* | OpenRouter API key. Required when any agent uses the `"openrouter"` provider. |
+| `FACKEL_PROVIDER_<NAME>_BASE_URL` | *(none)* | Defines a custom OpenAI-compatible provider `<name>` (lower-cased prefix). |
+| `FACKEL_PROVIDER_<NAME>_API_KEY` | *(none)* | Optional key for the custom provider `<name>`. |
+| `FACKEL_FIXED_TEMPERATURE_MODELS` | *(empty)* | Comma-separated model-slug fragments that reject a custom `temperature`, on top of the built-in list (GPT-5+, o-series, Claude Opus 4.7+/Sonnet 5+/Haiku 5+). `build_llm` omits the parameter for them. |
 | `FACKEL_LLM_REQUEST_TIMEOUT` | `120` | Per-request timeout for LLM calls (seconds). |
 | `FACKEL_LLM_MAX_RETRIES` | `1` | Number of retries on transient LLM errors. |
 | `FACKEL_LLM_RETRY_DELAY` | `5.0` | Initial delay between LLM retries (seconds). |
+
+#### OpenRouter tuning
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `FACKEL_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter API base URL (e.g. to go through a proxy). |
+| `FACKEL_OPENROUTER_DATA_COLLECTION` | `deny` | `deny` only routes to upstream providers that do not store/train on prompts; `allow` lifts the restriction (more models available). |
+| `FACKEL_OPENROUTER_REQUIRE_PARAMETERS` | `true` | Only route to providers that support every request parameter, notably `tools`. Set `false` to allow providers that silently ignore tools. |
+| `FACKEL_OPENROUTER_PROVIDER_ORDER` | *(empty)* | Comma-separated upstream provider preference, e.g. `anthropic,openai`. |
+| `FACKEL_OPENROUTER_APP_NAME` | `fackel` | Sent as `X-Title` for OpenRouter attribution. |
+| `FACKEL_OPENROUTER_SITE_URL` | project repository | Sent as `HTTP-Referer` for OpenRouter attribution. |
 
 #### Tool retry middleware
 
@@ -479,7 +604,9 @@ result = run("example.com")
 ## Docker
 
 A multi-stage `Dockerfile` is provided for containerised deployment. It
-pre-installs all external tool dependencies (Go, Rust, Python, Ruby binaries).
+pre-installs every external tool (Go, Rust, Python, Ruby) at a **pinned
+version**, takes the Python dependencies from `uv.lock`, bakes in the nuclei
+templates (scans work offline) and runs as the non-root user `fackel`.
 
 ### Building
 
@@ -487,8 +614,22 @@ pre-installs all external tool dependencies (Go, Rust, Python, Ruby binaries).
 # Full image (all tools)
 docker build -t fackel .
 
-# Minimal image (core tools: nmap, subfinder, naabu, nuclei, httpx, katana)
+# Minimal image (core tools: nmap, whois, subfinder, naabu, nuclei, httpx, katana, dnsx)
 docker build --build-arg INSTALL_MODE=minimal -t fackel:minimal .
+```
+
+A cold full build compiles Go and Rust tools and takes ~15 minutes.
+
+### Verifying
+
+`scripts/verify-image.py` executes every tool inside the image (not just
+`which`), checks the ProjectDiscovery `httpx` is the one resolved, the nuclei
+templates, the bundled wordlist and that the process is not root. CI runs it
+for both modes (`.github/workflows/docker.yml`).
+
+```bash
+docker run --rm -v ./scripts:/scripts:ro --entrypoint python fackel \
+  /scripts/verify-image.py --mode full      # or --mode minimal
 ```
 
 ### Running
@@ -497,25 +638,34 @@ docker build --build-arg INSTALL_MODE=minimal -t fackel:minimal .
 # Run a scan (pass API keys via --env-file or -e)
 docker run --rm --env-file .env fackel scan example.com
 
-# With custom report output
+# With custom report output (the mounted directory must be writable by uid 10001)
 docker run --rm --env-file .env -v ./reports:/app/reports fackel scan example.com -o /app/reports/scan.md
 
-# Persist checkpoint database across runs
+# Persist the checkpoint database and the finding store across runs
 docker run --rm --env-file .env -v fackel-data:/data fackel scan example.com
 ```
+
+The container runs as uid `10001` (`fackel`). Without root, nmap falls back to
+a TCP connect scan (`-sT`); to allow SYN scans grant the capability instead of
+running as root: `--cap-add NET_RAW`, or as a last resort `--user 0`.
 
 ### Volumes
 
 | Mount point | Purpose |
 |-------------|---------|
-| `/data` | SQLite checkpoint database (interrupt/resume) |
+| `/data` | SQLite checkpoint database (`checkpoints.db`) and finding store (`store/`) |
 | `/app/reports` | Generated scan reports |
 
 ### Build args
 
 | Arg | Default | Description |
 |-----|---------|-------------|
-| `PYTHON_VERSION` | `3.12` | Python base image version |
-| `GO_VERSION` | `1.23` | Go compiler version for tool build |
-| `RUST_VERSION` | `1.82` | Rust compiler version for feroxbuster |
 | `INSTALL_MODE` | `full` | `full` or `minimal` |
+| `PYTHON_VERSION` | `3.12` | Python base image version |
+| `GO_VERSION` | `1.27` | Go compiler used to build the Go tools |
+| `RUST_VERSION` | `1.100` | Rust compiler used to build feroxbuster |
+| `UV_VERSION` | `0.13.12` | `uv` used to install `uv.lock` |
+| `<TOOL>_VERSION` / `<TOOL>_COMMIT` | pinned | One per tool (e.g. `NUCLEI_VERSION`, `TESTSSL_COMMIT`) |
+
+To bump a tool, change its `ARG`, rebuild and run the verifier. Floating
+references (`@latest`, `@master`) are rejected by `tests/tooling/test_docker_image.py`.

@@ -11,6 +11,7 @@ from __future__ import annotations
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from fackel.agents.config import build_llm
+from fackel.llm.content import content_to_text
 from fackel.persistence.graph_export import build_query_context
 from fackel.persistence.store import InformationStore
 
@@ -46,5 +47,4 @@ def answer_query(
             HumanMessage(content=f"{context}\n\nQUESTION: {question}"),
         ]
     )
-    content = response.content
-    return content if isinstance(content, str) else str(content)
+    return content_to_text(response.content)

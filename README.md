@@ -66,7 +66,7 @@ Target → OSINT → Approval Gate → Port Scan → Vuln Scan → Triage → Re
 |-------------|-------|
 | Python 3.12+ | Required |
 | [`uv`](https://docs.astral.sh/uv/) or `pip` | Package manager |
-| OpenAI API key | Or any compatible provider (Azure, Anthropic via LangChain) |
+| LLM API key | OpenAI by default; OpenRouter, Ollama (no key) or any OpenAI-compatible provider also work |
 | Go ≥ 1.21 | For most scanning binaries (optional — only needed for active scanning) |
 | Ruby (gem) | For `wpscan`, `whatweb` (optional) |
 | `naabu`, `nmap` | For port scanning (active scan) |
@@ -107,7 +107,7 @@ pip install -e .
 
 ```bash
 cp .env.example .env
-# Edit .env — OPENAI_API_KEY is the only required key
+# Edit .env — one LLM key is required (OPENAI_API_KEY by default)
 ```
 
 ### Run
@@ -336,7 +336,7 @@ export FACKEL_MODEL_REPORT=gpt-4o
 
 ### LLM provider
 
-Fackel uses LangChain's `init_chat_model` and supports **OpenAI** (default) and **Ollama** (local-first).
+Fackel uses LangChain's `init_chat_model` and supports **OpenAI** (default), **OpenRouter** (many models, one key), **Ollama** (local-first), and any OpenAI-compatible endpoint.
 
 #### OpenAI
 
@@ -352,6 +352,44 @@ export FACKEL_MODEL_REPORT=gpt-4o
 > The default model is `gpt-5-mini`, which your OpenAI account must have access to. If a
 > scan fails immediately with a model/authorization error, set `FACKEL_DEFAULT_MODEL` to a
 > model you can use (e.g. `gpt-4o-mini`).
+
+#### OpenRouter
+
+One [OpenRouter](https://openrouter.ai) key gives access to DeepSeek, OpenAI, Anthropic,
+Google, Meta and many more models, chosen per agent with the `openrouter:` prefix. You do not
+need an OpenAI key when every agent uses it.
+
+1. Create a key at <https://openrouter.ai/keys> and add credit.
+2. Put the recommended (cost-optimised, smoke-tested) preset in your `.env`:
+
+```bash
+OPENROUTER_API_KEY=sk-or-...
+FACKEL_LLM_PROVIDER=openrouter
+FACKEL_DEFAULT_MODEL=deepseek/deepseek-v4.1-flash
+
+FACKEL_MODEL_OSINT=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_PORT_SCAN=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_VULN_SCAN=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_QUERY=openrouter:deepseek/deepseek-v4.1-flash
+FACKEL_MODEL_TRIAGE=openrouter:openai/gpt-6-luna
+FACKEL_MODEL_JUDGE=openrouter:openai/gpt-6-luna
+FACKEL_MODEL_REPORT=openrouter:deepseek/deepseek-v4-pro-0813
+FACKEL_MODEL_REVIEW=openrouter:deepseek/deepseek-v4-pro-0813
+```
+
+3. Check what each agent resolves to with `fackel scan example.com --check-providers` (it prints the table and then starts the scan; `Ctrl-C` if you only wanted the check).
+
+| Agent(s) | Recommended model | Why |
+|----------|-------------------|-----|
+| `osint`, `port_scan`, `vuln_scan`, `query` | `deepseek/deepseek-v4.1-flash` | cheapest reliable tool caller for the many-turn collection agents |
+| `triage`, `judge` | `openai/gpt-6-luna` | severity judgement and reliable forced tool calls for structured output |
+| `report`, `review` | `deepseek/deepseek-v4-pro-0813` | output-heavy prose, the one place to spend more |
+
+Any model with **tool calling** works; the ones above are the only ones validated by the
+project. Requests are routed with `data_collection: deny` (no provider that stores or trains on
+prompts). With `docker run --env-file .env`, write values without quotes or inline `# comments`.
+Prices, tuning, troubleshooting and custom OpenAI-compatible endpoints (vLLM, LiteLLM, Groq, ...)
+are in [docs/configuration.md](docs/configuration.md#openrouter-setup-and-recommended-models).
 
 #### Ollama
 
@@ -396,7 +434,8 @@ export FACKEL_MODEL_VULN_SCAN=openai:gpt-4o       # Capable OpenAI model
 
 | Variable | Required | Used by |
 |----------|----------|---------|
-| `OPENAI_API_KEY` | **Yes** | All agents (LLM) |
+| `OPENAI_API_KEY` | **Yes**\* | Agents on the `openai` provider (default) |
+| `OPENROUTER_API_KEY` | No\* | Agents on the `openrouter` provider |
 | `SHODAN_API_KEY` | No | `shodan_lookup` |
 | `VIRUSTOTAL_API_KEY` | No | `virustotal_subdomain_enum` |
 | `CENSYS_API_ID` / `CENSYS_API_SECRET` | No | `censys_lookup` |
