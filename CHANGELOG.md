@@ -2,6 +2,21 @@
 
 <!-- version list -->
 
+## v1.8.2 (2026-12-15)
+
+### Bug Fixes
+
+- **docs**: Document which commit types trigger a release
+  ([#168](https://github.com/flaviomilan/fackel/pull/168),
+  [`7545f92`](https://github.com/flaviomilan/fackel/commit/7545f92aeac8965417762599e77c19805d74bcac))
+
+### Chores
+
+- **deps**: Finish dependency stack (tooling through trixie)
+  ([#167](https://github.com/flaviomilan/fackel/pull/167),
+  [`213af1f`](https://github.com/flaviomilan/fackel/commit/213af1f5a4298d55283d1da6a2507b666b5c9405))
+
+
 ## v1.8.1 (2026-12-15)
 
 ### Bug Fixes
