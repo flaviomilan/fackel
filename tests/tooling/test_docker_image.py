@@ -87,7 +87,7 @@ def test_python_dependencies_come_from_the_lockfile() -> None:
 
 
 def test_seclists_is_not_apt_installed() -> None:
-    """``seclists`` is not packaged for Debian bookworm; ``apt-get install`` fails."""
+    """``seclists`` is not packaged for Debian trixie; ``apt-get install`` fails."""
     apt_block = re.search(r"apt-get install[^\n]*(?:\\\n[^\n]*)*", DOCKERFILE)
     assert apt_block and "seclists" not in apt_block.group(0)
 
