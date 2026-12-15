@@ -2,11 +2,11 @@
 
 ## Install production dependencies
 install:
-	uv sync
+	uv sync --locked
 
 ## Install all dev dependencies + git hooks
-dev: install
-	uv sync --extra dev
+dev:
+	uv sync --locked --extra dev
 	uv run pre-commit install
 
 ## Run ruff lint

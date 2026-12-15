@@ -13,6 +13,8 @@ concurrency:
 env:
   PYTHON_VERSION: "3.12"
   UV_CACHE_DIR: /tmp/.uv-cache
+  # Fail the job when pyproject.toml and uv.lock diverge (was silent before).
+  UV_LOCKED: "1"
 
 jobs:
   # ── Commit message lint ──────────────────────────────────────────────────
@@ -99,8 +101,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev
 
-      - name: Run tests
-        run: uv run pytest tests/ -m "not integration" --tb=short
-
-      - name: Coverage report
-        run: uv run coverage run -m pytest tests/ -m "not integration" -q && uv run coverage report --fail-under=50
+      # Single pytest pass under coverage (was duplicated before).
+      - name: Tests + coverage
+        run: |
+          uv run coverage run -m pytest tests/ -m "not integration" --tb=short -q
+          uv run coverage report --fail-under=50
