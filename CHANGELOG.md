@@ -2,6 +2,20 @@
 
 <!-- version list -->
 
+## v1.8.0 (2026-12-15)
+
+### Continuous Integration
+
+- Pin GitHub Actions to commit SHAs ([#153](https://github.com/flaviomilan/fackel/pull/153),
+  [`ddc06ad`](https://github.com/flaviomilan/fackel/commit/ddc06ad793dd987cc1d2be889a40ae5b6fe88849))
+
+### Features
+
+- **llm**: OpenRouter and multi-provider LLM support, verified Docker image (v1.8)
+  ([#159](https://github.com/flaviomilan/fackel/pull/159),
+  [`ebc1673`](https://github.com/flaviomilan/fackel/commit/ebc1673841aa843c09612d8d166a2fdbcb079b00))
+
+
 ## v1.7.3 (2026-11-01)
 
 ### Bug Fixes
