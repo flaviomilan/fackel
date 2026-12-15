@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.8.1 (2026-12-15)
+
+### Bug Fixes
+
+- **deps**: Clear pip-audit findings and lock CI to uv.lock
+  ([#160](https://github.com/flaviomilan/fackel/pull/160),
+  [`3d88408`](https://github.com/flaviomilan/fackel/commit/3d884086a6601fe6b9affa90dca5afad9c3b271f))
+
+
 ## v1.8.0 (2026-12-15)
 
 ### Continuous Integration
