@@ -33,7 +33,7 @@
 ARG PYTHON_VERSION=3.12
 ARG GO_VERSION=1.27
 ARG RUST_VERSION=1.100
-ARG UV_VERSION=0.13.12
+ARG UV_VERSION=0.13.15
 ARG INSTALL_MODE=full
 
 # Go tools (core: always installed)
@@ -120,11 +120,16 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
 
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
+
+# Install third-party deps first so src/ edits do not invalidate the dependency layer.
+# --frozen keeps the string that tests/tooling/test_docker_image.py asserts.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
+
 COPY src/ src/
 
-# --frozen: install exactly what uv.lock says (the versions the test suite ran
-# against); --no-dev: runtime dependencies only; --no-editable: self-contained venv.
-RUN uv sync --frozen --no-dev --no-editable
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable
 
 # ===========================================================================
 # Stage 4 — Runtime

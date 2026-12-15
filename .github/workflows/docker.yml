@@ -33,6 +33,8 @@ concurrency:
 
 permissions:
   contents: read
+  # Needed for type=gha cache export/import.
+  actions: write
 
 jobs:
   image:
@@ -46,11 +48,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
       - name: Build image
-        run: |
-          docker build \
-            --build-arg INSTALL_MODE=${{ matrix.mode }} \
-            --tag fackel:ci-${{ matrix.mode }} .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: fackel:ci-${{ matrix.mode }}
+          build-args: |
+            INSTALL_MODE=${{ matrix.mode }}
+          cache-from: type=gha,scope=fackel-${{ matrix.mode }}
+          cache-to: type=gha,mode=max,scope=fackel-${{ matrix.mode }}
 
       - name: Verify every tool runs inside the image
         run: |
