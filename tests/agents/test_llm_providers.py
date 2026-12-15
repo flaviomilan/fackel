@@ -440,6 +440,7 @@ class TestContentToText:
 class TestTransientErrors:
     def test_covers_openai_httpx_and_anthropic_errors(self):
         import httpx
+        from langchain_core.exceptions import IncompleteStreamError
         from openai import InternalServerError, RateLimitError
 
         from fackel.agents.orchestrator.streaming.agent import _LLM_TRANSIENT_ERRORS
@@ -447,3 +448,4 @@ class TestTransientErrors:
         assert RateLimitError in _LLM_TRANSIENT_ERRORS
         assert InternalServerError in _LLM_TRANSIENT_ERRORS
         assert httpx.TransportError in _LLM_TRANSIENT_ERRORS
+        assert IncompleteStreamError in _LLM_TRANSIENT_ERRORS

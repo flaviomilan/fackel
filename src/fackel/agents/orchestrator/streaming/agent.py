@@ -56,6 +56,15 @@ def _collect_transient_errors() -> tuple[type[Exception], ...]:
     except ImportError:  # pragma: no cover - httpx is a transitive dependency
         pass
     try:
+        # langchain-core >=1.9.3: truncated OpenAI streams raise IncompleteStreamError
+        # (retryable). ChatOpenAI enables require_finish_signal only for the official
+        # API; OpenRouter / custom base_url keep the previous behaviour.
+        from langchain_core.exceptions import IncompleteStreamError
+
+        errors += [IncompleteStreamError]
+    except ImportError:  # pragma: no cover - core is a hard dependency
+        pass
+    try:
         # Optional SDK (native Anthropic provider): resolved dynamically so it
         # is neither a hard dependency nor a type-checking requirement.
         anthropic = importlib.import_module("anthropic")
