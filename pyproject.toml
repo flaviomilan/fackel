@@ -13,7 +13,7 @@ authors = [{ name = "Fackel Team" }]
 dependencies = [
   "python-whois>=0.9.6",
   "shodan>=1.31",
-  "ddgs>=9.12.1",
+  "ddgs>=9.16.1",
   "censys>=2.3.0",
   "langchain>=1.7.0",
   "langchain-core>=1.9.5",
